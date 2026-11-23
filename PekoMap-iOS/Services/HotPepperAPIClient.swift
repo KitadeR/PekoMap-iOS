@@ -35,7 +35,8 @@ nonisolated enum HotPepperAPIError: Error, Equatable {
     case missingAPIKey
     /// HTTP ステータスが 2xx 以外。
     case httpStatus(Int)
-    /// API がエラー（キー不正・パラメータ不正など）を返した。
+    /// API がエラーを返した。コードは公式リファレンスより 1000＝サーバ障害、2000＝API キーまたは
+    /// IP アドレスの認証エラー、3000＝パラメータ不正。
     case api(code: Int, message: String)
     /// レスポンスを想定した形で読めなかった。
     case decoding(String)
@@ -90,8 +91,9 @@ nonisolated struct HotPepperAPIClient: ShopSearching {
         return request
     }
 
-    /// レスポンスの解釈。API はエラー時も HTTP 200 で `results.error` を返すことがあるため、
-    /// ステータスコードだけで成否を判断せず、中身を見て振り分ける。
+    /// レスポンスの解釈。公式リファレンスに「エラー時も HTTP ステータスは常に 200 OK」とあり、
+    /// エラーの内容は本文の `results.error` で返る。そのためステータスコードでは成否を判断できず、
+    /// 中身を見て振り分ける（JSON での形は、無効なキーで実際に呼んで配列であることを確認した）。
     static func decode(_ data: Data) throws -> ShopSearchResult {
         let response: GourmetSearchResponse
         do {

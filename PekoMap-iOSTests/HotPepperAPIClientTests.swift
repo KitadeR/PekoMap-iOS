@@ -38,7 +38,7 @@ struct HotPepperAPIClientTests {
     }
 
     @Test func surfacesAPIErrorReturnedWithHTTP200() {
-        #expect(throws: HotPepperAPIError.api(code: 2000, message: "APIキーまたはIPアドレスの認証エラーです")) {
+        #expect(throws: HotPepperAPIError.api(code: 2000, message: "APIキーが正しくありません")) {
             try HotPepperAPIClient.decode(Data(SampleJSON.authError.utf8))
         }
     }
@@ -156,12 +156,8 @@ private enum SampleJSON {
         }
         """
 
+    /// 無効なキーで実際に API を呼んだときの応答と同じ形（HTTP 200・`error` は配列）。
     static let authError = """
-        {
-          "results": {
-            "api_version": "1.30",
-            "error": [ { "message": "APIキーまたはIPアドレスの認証エラーです", "code": 2000 } ]
-          }
-        }
+        {"results":{"api_version":"1.30","error":[{"code":2000,"message":"APIキーが正しくありません"}]}}
         """
 }
