@@ -37,26 +37,30 @@ nonisolated struct Shop: Identifiable, Decodable, Hashable, Sendable {
         let average: String
     }
 
+    /// 店舗写真。API は5種類の大きさを返すが、実際に取得して測ったところ
+    /// mobile.s＝100px・pc.s＝58px・mobile.l と pc.m＝168px・pc.l＝238px（いずれも正方形）だった。
+    /// iPhone の画面は1ポイントを2〜3ピクセルで描くので、小さい画像はぼやける。そのため一覧には 168px、
+    /// 詳細には一番大きい 238px を使う（名前に PC と付いていても、モバイルには大きすぎるわけではない）。
     nonisolated struct Photo: Decodable, Hashable, Sendable {
-        /// 一覧のサムネイル用（168x168）。
+        /// 一覧のサムネイル用（mobile.l・168×168px）。
         let thumbnailURL: URL?
-        /// 詳細画面用（238x?）。PC 用の大きい画像はモバイルでは過剰なので使わない。
+        /// 詳細画面用（pc.l・238×238px。API が返す中で一番大きい）。
         let largeURL: URL?
 
         enum CodingKeys: String, CodingKey {
-            case mobile
+            case pc, mobile
         }
 
-        enum MobileKeys: String, CodingKey {
-            case small = "s"
+        enum SizeKeys: String, CodingKey {
             case large = "l"
         }
 
         init(from decoder: any Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
-            let mobile = try container.nestedContainer(keyedBy: MobileKeys.self, forKey: .mobile)
-            thumbnailURL = try mobile.decodeLenientURLIfPresent(forKey: .small)
-            largeURL = try mobile.decodeLenientURLIfPresent(forKey: .large)
+            let mobile = try container.nestedContainer(keyedBy: SizeKeys.self, forKey: .mobile)
+            let pc = try container.nestedContainer(keyedBy: SizeKeys.self, forKey: .pc)
+            thumbnailURL = try mobile.decodeLenientURLIfPresent(forKey: .large)
+            largeURL = try pc.decodeLenientURLIfPresent(forKey: .large)
         }
     }
 

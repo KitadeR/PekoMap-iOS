@@ -4,13 +4,16 @@ import Foundation
 nonisolated struct ShopSearchResult: Sendable, Equatable {
     /// 条件に合う全件数。
     let totalCount: Int
-    /// このページの先頭が全体の何件目か（1 始まり）。
+    /// このページの先頭が全体の何件目か（1 始まり）。0 件のときは API が 0 を返す。
     let start: Int
     let shops: [Shop]
 
     /// 次のページがあるか。一覧の追加読み込みの判定に使う。
+    /// 0 件のとき API は開始位置を 1 ではなく 0 で返す（実際に呼んで確認した）。そのまま計算すると
+    /// 「次のページあり」になり追加読み込みが止まらなくなるので、このページが空なら先に打ち切る。
     var hasMore: Bool {
-        start - 1 + shops.count < totalCount
+        guard !shops.isEmpty else { return false }
+        return start - 1 + shops.count < totalCount
     }
 }
 

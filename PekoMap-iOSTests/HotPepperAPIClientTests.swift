@@ -21,8 +21,9 @@ struct HotPepperAPIClientTests {
         #expect(shop.longitude == 139.7016)
         #expect(shop.genre.name == "居酒屋")
         #expect(shop.budget.name == "3001～4000円")
-        #expect(shop.photo.thumbnailURL == URL(string: "https://imgfp.hotp.jp/s.jpg"))
-        #expect(shop.photo.largeURL == URL(string: "https://imgfp.hotp.jp/l.jpg"))
+        // 一覧は mobile.l（168px）、詳細は pc.l（238px）を使う
+        #expect(shop.photo.thumbnailURL == URL(string: "https://imgfp.hotp.jp/l.jpg"))
+        #expect(shop.photo.largeURL == URL(string: "https://imgfp.hotp.jp/pc_l.jpg"))
         #expect(shop.pageURL == URL(string: "https://www.hotpepper.jp/strJ000000001/"))
     }
 
@@ -84,6 +85,16 @@ struct HotPepperAPIClientTests {
         #expect(ShopSearchResult(totalCount: 42, start: 1, shops: shops).hasMore)
         #expect(!ShopSearchResult(totalCount: 2, start: 1, shops: shops).hasMore)
         #expect(!ShopSearchResult(totalCount: 42, start: 41, shops: shops).hasMore)
+    }
+
+    /// 0 件のとき API は開始位置を 0 で返す。そのまま計算すると「次のページあり」になっていた。
+    @Test func zeroResultsHaveNoNextPage() throws {
+        let result = try HotPepperAPIClient.decode(Data(SampleJSON.zeroResults.utf8))
+
+        #expect(result.totalCount == 0)
+        #expect(result.start == 0)
+        #expect(result.shops.isEmpty)
+        #expect(!result.hasMore)
     }
 
     // MARK: - 疎通（実 API）
@@ -154,6 +165,12 @@ private enum SampleJSON {
             ]
           }
         }
+        """
+
+    /// 海の上（0 件になる場所）で実際に API を呼んだときの応答と同じ形。
+    /// 件数は数値、`results_returned` だけ文字列、開始位置は 0、`shop` は空の配列で返る。
+    static let zeroResults = """
+        {"results":{"api_version":"1.30","results_available":0,"results_returned":"0","results_start":0,"shop":[]}}
         """
 
     /// 無効なキーで実際に API を呼んだときの応答と同じ形（HTTP 200・`error` は配列）。
