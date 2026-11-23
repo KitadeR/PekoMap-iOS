@@ -1,0 +1,9 @@
+// アプリ本体の共通ビルド設定。
+//
+// API キーのような秘密の値はこのファイルに書かず、Git 管理外の Secrets.xcconfig に置く。
+// `#include?` を使うのは、Secrets.xcconfig が無い状態（clone 直後や CI）でもビルド自体は
+// 通るようにするため。キーが空ならアプリ側で「API キー未設定」として扱う。
+
+HOTPEPPER_API_KEY =
+
+#include? "Secrets.xcconfig"
