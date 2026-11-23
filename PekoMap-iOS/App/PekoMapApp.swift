@@ -1,6 +1,7 @@
 import SwiftUI
 
-@main struct MyApp: App {
+@main
+struct PekoMapApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
