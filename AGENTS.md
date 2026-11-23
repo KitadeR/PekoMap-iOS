@@ -71,7 +71,7 @@ xcrun swift-format format --in-place --recursive PekoMap-iOS PekoMap-iOSTests
 
 - GitHub Flow：`main` は常にビルドが通る状態に保ち、作業ごとにブランチを切る
   - ブランチ名：`feat/<issue番号>-<内容>`、`fix/…`、`refactor/…`、`docs/…`、`chore/…`
-- コミットは Conventional Commits（`feat:` `fix:` `refactor:` `docs:` `test:` `chore:`）
+- コミットは Conventional Commits（`feat:` `fix:` `refactor:` `docs:` `test:` `chore:`）。種類は英語のまま、説明は日本語で書く（例：`feat: ホットペッパー API のクライアントを追加`）。PR のタイトルも同じ書き方にする
 - 1 Issue = 1 ブランチ = 1 PR。PR は `.github/pull_request_template.md` に沿って書く
   - 本文に `Closes #<番号>` を入れる
   - 「設計の理由・工夫」と「AI 活用」を必ず埋める（後で仕様書の材料にする）
