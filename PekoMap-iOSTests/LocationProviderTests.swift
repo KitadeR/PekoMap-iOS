@@ -6,11 +6,13 @@ import Testing
 /// 権限の状態と CoreLocation への要求を記録するだけの偽物。
 final class FakeLocationManager: LocationManaging {
     var authorizationStatus: CLAuthorizationStatus
+    var accuracyAuthorization: CLAccuracyAuthorization
     private(set) var authorizationRequestCount = 0
     private(set) var locationRequestCount = 0
 
-    init(status: CLAuthorizationStatus) {
+    init(status: CLAuthorizationStatus, accuracy: CLAccuracyAuthorization = .fullAccuracy) {
         authorizationStatus = status
+        accuracyAuthorization = accuracy
     }
 
     func requestWhenInUseAuthorization() { authorizationRequestCount += 1 }
@@ -111,5 +113,27 @@ struct LocationProviderTests {
 
         let results = [try await first.value, try await second.value]
         #expect(results.allSatisfy { $0.latitude == 35.658 })
+    }
+
+    /// 「正確な位置」がオフで許可されたとき、おおよその位置しか使えないことが分かる。
+    @Test func reportsReducedAccuracyWhenPreciseLocationIsOff() {
+        let provider = LocationProvider(
+            manager: FakeLocationManager(status: .authorizedWhenInUse, accuracy: .reducedAccuracy))
+        #expect(provider.isAccuracyReduced)
+    }
+
+    /// 設定アプリで「正確な位置」を切り替えると、同じ許可の変更通知で状態が更新される。
+    @Test func updatesAccuracyWhenPreciseLocationIsToggled() {
+        let manager = FakeLocationManager(status: .authorizedWhenInUse)
+        let provider = LocationProvider(manager: manager)
+        #expect(!provider.isAccuracyReduced)
+
+        manager.accuracyAuthorization = .reducedAccuracy
+        provider.handleAuthorizationChange(.authorizedWhenInUse)
+        #expect(provider.isAccuracyReduced)
+
+        manager.accuracyAuthorization = .fullAccuracy
+        provider.handleAuthorizationChange(.authorizedWhenInUse)
+        #expect(!provider.isAccuracyReduced)
     }
 }

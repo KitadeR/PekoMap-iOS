@@ -25,8 +25,12 @@ struct ContentView: View {
         do {
             let coordinate = try await locationProvider.currentCoordinate()
             message = String(format: "緯度 %.4f / 経度 %.4f", coordinate.latitude, coordinate.longitude)
+            if locationProvider.isAccuracyReduced {
+                message += "\nおおよその位置のため、数 km ずれていることがあります。"
+            }
         } catch LocationError.denied {
-            message = "位置情報の利用が許可されていません。設定アプリから許可してください。"
+            // 端末全体の位置情報サービスがオフの場合も「拒否」になるので、両方の確認先を案内する。
+            message = "位置情報を使えません。設定アプリで、位置情報サービスがオンになっているか、PekoMap の位置情報の許可を確認してください。"
         } catch {
             message = "現在地を取得できませんでした。"
         }

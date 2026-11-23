@@ -16,7 +16,8 @@ enum LocationAuthorization: Equatable {
 }
 
 nonisolated enum LocationError: Error, Equatable {
-    /// 利用許可が無い。
+    /// 位置情報を使えない。このアプリの許可が無い場合と、端末全体の位置情報サービスがオフの場合の
+    /// どちらでも CoreLocation は「拒否」を返すので、両方をここで表す。
     case denied
     /// 許可はあるが現在地を特定できなかった（屋内・機内モードなど）。
     case unavailable
@@ -26,6 +27,7 @@ nonisolated enum LocationError: Error, Equatable {
 /// テストで実機の権限ダイアログや GPS に頼らず、許可・拒否・取得失敗を再現するために差し替える。
 protocol LocationManaging: AnyObject {
     var authorizationStatus: CLAuthorizationStatus { get }
+    var accuracyAuthorization: CLAccuracyAuthorization { get }
     func requestWhenInUseAuthorization()
     func requestLocation()
 }
@@ -40,6 +42,10 @@ extension CLLocationManager: LocationManaging {}
 final class LocationProvider: NSObject {
     private(set) var authorization: LocationAuthorization
     private(set) var lastCoordinate: Coordinate?
+    /// 「正確な位置」がオフで、おおよその位置しか使えないか。
+    /// この状態では取れる位置が数 km ずれることがあり、半径 300m などの検索では近くの店が出ない。
+    /// どう案内するか（注意を出す・範囲を広げるなど）は画面側で決められるよう、状態として公開する。
+    private(set) var isAccuracyReduced: Bool
 
     @ObservationIgnored private let manager: any LocationManaging
     /// 位置取得の完了を待っている呼び出し。画面の再表示などで同時に複数回呼ばれても、
@@ -57,6 +63,7 @@ final class LocationProvider: NSObject {
     init(manager: any LocationManaging) {
         self.manager = manager
         self.authorization = Self.map(manager.authorizationStatus)
+        self.isAccuracyReduced = manager.accuracyAuthorization == .reducedAccuracy
         super.init()
     }
 
@@ -91,8 +98,11 @@ final class LocationProvider: NSObject {
 
     // MARK: - CoreLocation からの通知（テストからも直接呼ぶ）
 
+    /// 許可の状態が変わったときの処理。精度の許可（正確な位置のオン・オフ）が変わったときも、
+    /// CoreLocation は同じ通知を送るので、ここでまとめて読み直す。
     func handleAuthorizationChange(_ status: CLAuthorizationStatus) {
         authorization = Self.map(status)
+        isAccuracyReduced = manager.accuracyAuthorization == .reducedAccuracy
         guard !waiters.isEmpty else { return }
         switch authorization {
         case .authorized:
@@ -127,7 +137,9 @@ final class LocationProvider: NSObject {
     private func finish(_ result: Result<Coordinate, any Error>) {
         let pending = waiters
         waiters.removeAll()
-        pending.forEach { $0.resume(with: result) }
+        for waiter in pending {
+            waiter.resume(with: result)
+        }
     }
 
     private static func map(_ status: CLAuthorizationStatus) -> LocationAuthorization {
