@@ -40,6 +40,8 @@ nonisolated enum HotPepperAPIError: Error, Equatable {
     case api(code: Int, message: String)
     /// レスポンスを想定した形で読めなかった。
     case decoding(String)
+    /// リクエストの URL を組み立てられなかった。
+    case invalidRequestURL
 }
 
 /// 店舗検索の窓口。ViewModel はこのプロトコルにだけ依存させ、テストでは通信しない実装に差し替える。
@@ -49,7 +51,9 @@ protocol ShopSearching: Sendable {
 
 /// ホットペッパー グルメサーチ API のクライアント。View からは直接使わない。
 nonisolated struct HotPepperAPIClient: ShopSearching {
-    static let endpoint = URL(string: "https://webservice.recruit.co.jp/hotpepper/gourmet/v1/")!
+    /// `URL` ではなく文字列で持つのは、`URL(string:)` の結果が Optional で、ここで強制アンラップせずに
+    /// `makeRequest(for:)` の中で失敗をエラーとして扱うため。
+    private static let endpoint = "https://webservice.recruit.co.jp/hotpepper/gourmet/v1/"
 
     private let apiKey: String?
     private let session: URLSession
@@ -76,7 +80,11 @@ nonisolated struct HotPepperAPIClient: ShopSearching {
     /// リクエストの組み立て。通信と切り離してテストできるよう internal にしている。
     func makeRequest(for query: ShopSearchQuery) throws -> URLRequest {
         guard let apiKey else { throw HotPepperAPIError.missingAPIKey }
-        var components = URLComponents(url: Self.endpoint, resolvingAgainstBaseURL: false)!
+        // 固定の URL なので失敗はまず起きないが、強制アンラップで落とさず、呼び出し側でほかの通信エラーと
+        // 同じように扱えるようにする（AGENTS.md「Swift の書き方」）。
+        guard var components = URLComponents(string: Self.endpoint) else {
+            throw HotPepperAPIError.invalidRequestURL
+        }
         components.queryItems = [
             URLQueryItem(name: "key", value: apiKey),
             URLQueryItem(name: "lat", value: String(query.latitude)),
@@ -86,7 +94,8 @@ nonisolated struct HotPepperAPIClient: ShopSearching {
             URLQueryItem(name: "count", value: String(query.count)),
             URLQueryItem(name: "format", value: "json"),
         ]
-        var request = URLRequest(url: components.url!)
+        guard let url = components.url else { throw HotPepperAPIError.invalidRequestURL }
+        var request = URLRequest(url: url)
         request.timeoutInterval = 15
         return request
     }
