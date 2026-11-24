@@ -67,6 +67,28 @@ xcrun swift-format format --in-place --recursive PekoMap-iOS PekoMap-iOSTests
 - モデルや API クライアントのように画面と関係ない型は `nonisolated` を付ける
 - JSON のデコードなど重い処理は `@concurrent` を付けて、メインスレッドで走らせない
 
+### 画面（SwiftUI）の書き方
+
+理由と出典（Apple の公式資料・Human Interface Guidelines）は #23 のコメントにある。
+
+- ViewModel は `@Observable` にし、画面が `@State private var` で持つ（画面が作り直されても同じインスタンスにつながるため）。複数の画面で共有するときは `@Environment`
+- 読み込みは `.task` で始める（画面が消えたら SwiftUI が自動で止めるため）。止めた（キャンセルした）ことは、エラーとして画面に出さない
+- 読み込み中・成功・0 件・エラーは 1 つの `enum` で持つ（「読み込み中なのにエラーも出ている」のような、ありえない組み合わせを作らないため）
+- 文字は `.body`・`.headline` などのテキストスタイルを使い、大きさを数字で固定しない（文字の大きさの設定に合わせて変わるようにするため）
+- 色はシステムの色を使い、色の値を直接書かない（ダークモードやコントラストの設定に合わせて変わるため）。色だけで情報を伝えない
+- 押せる部分は 44×44 pt 以上にする。画像だけのボタンには `accessibilityLabel` を付け、飾りの画像は VoiceOver で読み上げない
+- 大きさを機種や向きで決めつけない。iOS 26.0 の iPhone 17 Pro と iOS 27.2 の iPhone 17 Pro Max で確かめる（#21）
+- 外のページ（店舗ページ・クレジットのリンク）は `Link` か `openURL` で開く。自前の WebView は作らない
+
+### Swift の書き方
+
+理由と出典（Swift API Design Guidelines・Google と Airbnb のスタイルガイド）は #23 のコメントにある。
+
+- 名前は Swift API Design Guidelines に合わせる：略さない／`Bool` は `isLoading`・`hasMore` のように「〜である」と読める形／副作用のある関数は動詞（`loadNextPage()`）、ない関数は名詞／`ID`・`URL` などの頭字語は大文字
+- 強制アンラップ（`!`）・`try!`・`as!` は原則使わない。どうしても使うときは、安全である理由をコメントに書く。テストでは `try #require` を使う
+- アクセス制御はできるだけ厳しくする（外から使わないものは `private`）。継承しないクラスは `final` にする
+- ドキュメントコメント（`///`）は、型と、ほかのファイルから呼ぶ関数に付ける。それ以外のコメントは「なぜ」を書くときだけ
+
 ## Git / GitHub 運用
 
 - GitHub Flow：`main` は常にビルドが通る状態に保ち、作業ごとにブランチを切る
