@@ -63,7 +63,9 @@ struct HotPepperAPIClientTests {
         let components = try #require(request.url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false) })
         let items = Dictionary(uniqueKeysWithValues: (components.queryItems ?? []).map { ($0.name, $0.value) })
 
+        #expect(components.scheme == "https")
         #expect(components.host == "webservice.recruit.co.jp")
+        #expect(components.path == "/hotpepper/gourmet/v1/")
         #expect(items["key"] == "dummy-key")
         #expect(items["lat"] == "35.0")
         #expect(items["lng"] == "139.5")
