@@ -20,7 +20,7 @@ nonisolated enum SearchRange: Int, CaseIterable, Sendable {
 }
 
 /// 店舗検索の条件。
-nonisolated struct ShopSearchQuery: Sendable, Equatable {
+nonisolated struct ShopSearchQuery: Sendable, Hashable {
     var latitude: Double
     var longitude: Double
     var range: SearchRange = .m1000

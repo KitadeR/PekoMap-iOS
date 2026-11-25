@@ -4,7 +4,7 @@ import SwiftUI
 struct PekoMapApp: App {
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            SearchConditionView()
         }
     }
 }
