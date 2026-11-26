@@ -47,7 +47,7 @@ struct SearchConditionView: View {
             // 検索結果の行を押したときの移動先。SwiftUI は NavigationStack の根元に近い宣言を使うので、
             // 検索結果画面の中ではなくここで宣言する。
             .navigationDestination(for: Shop.self) { shop in
-                ShopDetailPlaceholderView(shop: shop)
+                ShopDetailView(shop: shop)
             }
             // 表示時に加えて、許可の状態が変わったとき（ダイアログの回答・設定アプリから戻った）にも呼ばれる。
             .task(id: viewModel.locationAuthorization) {
