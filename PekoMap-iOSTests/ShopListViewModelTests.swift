@@ -1,0 +1,169 @@
+import Foundation
+import Testing
+
+@testable import PekoMap_iOS
+
+struct ShopListViewModelTests {
+    private let query = ShopSearchQuery(latitude: 35.658, longitude: 139.7016, range: .m1000)
+
+    private func shopIDs(_ state: ShopListViewModel.State) -> [String] {
+        guard case .loaded(let shops, _, _) = state else { return [] }
+        return shops.map(\.id)
+    }
+
+    @Test func showsFirstPageWithTotalCount() async throws {
+        let searcher = FakeShopSearcher([.success(try makePage(start: 1, count: 20, total: 45))])
+        let viewModel = ShopListViewModel(query: query, searcher: searcher)
+        #expect(viewModel.state == .loading)
+
+        await viewModel.loadIfNeeded()
+
+        guard case .loaded(let shops, let totalCount, let more) = viewModel.state else {
+            Issue.record("一覧が表示されていない: \(viewModel.state)")
+            return
+        }
+        #expect(shops.count == 20)
+        #expect(totalCount == 45)
+        #expect(more == .available)
+        #expect(searcher.queries.first?.start == 1)
+        #expect(searcher.queries.first?.range == .m1000)
+    }
+
+    @Test func appendsNextPageAndFinishesAtTheEnd() async throws {
+        let searcher = FakeShopSearcher([
+            .success(try makePage(start: 1, count: 20, total: 25)),
+            .success(try makePage(start: 21, count: 5, total: 25)),
+        ])
+        let viewModel = ShopListViewModel(query: query, searcher: searcher)
+        await viewModel.loadIfNeeded()
+
+        await viewModel.loadNextPage()
+
+        #expect(searcher.queries.map(\.start) == [1, 21])
+        #expect(shopIDs(viewModel.state).count == 25)
+        guard case .loaded(_, _, let more) = viewModel.state else {
+            Issue.record("一覧が表示されていない")
+            return
+        }
+        #expect(more == .finished)
+
+        // 読み終えたあとに一番下が見えても、もう読まない。
+        await viewModel.loadNextPage()
+        #expect(searcher.queries.count == 2)
+    }
+
+    @Test func showsEmptyWhenNoShopsAreFound() async throws {
+        let searcher = FakeShopSearcher([.success(try makePage(start: 1, count: 0, total: 0))])
+        let viewModel = ShopListViewModel(query: query, searcher: searcher)
+
+        await viewModel.loadIfNeeded()
+
+        #expect(viewModel.state == .empty)
+    }
+
+    @Test func showsErrorOnFirstPageAndRetries() async throws {
+        let searcher = FakeShopSearcher([.networkError, .success(try makePage(start: 1, count: 3, total: 3))])
+        let viewModel = ShopListViewModel(query: query, searcher: searcher)
+
+        await viewModel.loadIfNeeded()
+        #expect(viewModel.state == .failed(.network))
+
+        await viewModel.retry()
+        #expect(shopIDs(viewModel.state) == ["J1", "J2", "J3"])
+    }
+
+    /// 2 ページ目で失敗しても、読めた店は消さずに残す。
+    @Test func keepsShopsWhenNextPageFails() async throws {
+        let searcher = FakeShopSearcher([
+            .success(try makePage(start: 1, count: 20, total: 40)),
+            .networkError,
+            .success(try makePage(start: 21, count: 20, total: 40)),
+        ])
+        let viewModel = ShopListViewModel(query: query, searcher: searcher)
+        await viewModel.loadIfNeeded()
+
+        await viewModel.loadNextPage()
+        guard case .loaded(let shops, _, let more) = viewModel.state else {
+            Issue.record("一覧が消えている: \(viewModel.state)")
+            return
+        }
+        #expect(shops.count == 20)
+        #expect(more == .failed(.network))
+
+        await viewModel.loadNextPage()
+        #expect(shopIDs(viewModel.state).count == 40)
+    }
+
+    /// 一番下の行が何度表示されても、読み込み中は同じページを重ねて読まない。
+    @Test func doesNotLoadTheSamePageTwice() async throws {
+        let searcher = FakeShopSearcher([
+            .success(try makePage(start: 1, count: 20, total: 40)),
+            .success(try makePage(start: 21, count: 20, total: 40)),
+        ])
+        let viewModel = ShopListViewModel(query: query, searcher: searcher)
+        await viewModel.loadIfNeeded()
+
+        searcher.pause()
+        let first = Task { await viewModel.loadNextPage() }
+        await settle()
+        await viewModel.loadNextPage()
+        searcher.resume()
+        await first.value
+
+        #expect(searcher.queries.map(\.start) == [1, 21])
+        #expect(shopIDs(viewModel.state).count == 40)
+    }
+
+    /// 詳細画面から戻ると `.task` がまた呼ばれるが、読み込み済みなら読み直さない。
+    @Test func doesNotReloadWhenReturningToTheScreen() async throws {
+        let searcher = FakeShopSearcher([.success(try makePage(start: 1, count: 5, total: 5))])
+        let viewModel = ShopListViewModel(query: query, searcher: searcher)
+        await viewModel.loadIfNeeded()
+
+        await viewModel.loadIfNeeded()
+
+        #expect(searcher.queries.count == 1)
+    }
+
+    /// 画面を閉じて止まったことは、エラーとして出さない。
+    @Test func doesNotShowCancellationAsError() async throws {
+        let searcher = FakeShopSearcher([.cancelled, .success(try makePage(start: 1, count: 1, total: 1))])
+        let viewModel = ShopListViewModel(query: query, searcher: searcher)
+
+        await viewModel.loadIfNeeded()
+        #expect(viewModel.state == .loading)
+
+        // 次に開いたときは読み直せる。
+        await viewModel.loadIfNeeded()
+        #expect(shopIDs(viewModel.state) == ["J1"])
+    }
+
+    /// 同じ店が次のページにも入っていたら、2 回出さない。
+    @Test func skipsDuplicatedShopsAcrossPages() async throws {
+        let searcher = FakeShopSearcher([
+            .success(try makePage(start: 1, count: 3, total: 5)),
+            .success(try makePage(start: 3, count: 3, total: 5)),
+        ])
+        let viewModel = ShopListViewModel(query: query, searcher: searcher)
+        await viewModel.loadIfNeeded()
+
+        await viewModel.loadNextPage()
+
+        #expect(shopIDs(viewModel.state) == ["J1", "J2", "J3", "J4", "J5"])
+    }
+
+    @Test(arguments: [
+        (HotPepperAPIError.missingAPIKey, ShopListViewModel.LoadError.configuration),
+        (.api(code: 2000, message: "APIキーが正しくありません"), .configuration),
+        (.api(code: 1000, message: "サーバ障害"), .server),
+        (.httpStatus(503), .server),
+    ])
+    func groupsAPIErrorsByWhatTheUserCanDo(error: HotPepperAPIError, expected: ShopListViewModel.LoadError) async {
+        let viewModel = ShopListViewModel(query: query, searcher: FakeShopSearcher([.apiError(error)]))
+
+        await viewModel.loadIfNeeded()
+
+        #expect(viewModel.state == .failed(expected))
+        #expect(expected.isRetryable == (expected != .configuration))
+    }
+}
