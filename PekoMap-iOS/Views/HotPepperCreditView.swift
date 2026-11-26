@@ -1,0 +1,49 @@
+import SwiftUI
+
+/// ホットペッパーグルメ Webサービスのクレジット。
+///
+/// ご利用案内で、API を使うすべてのアプリに表示する義務がある（#7）。検索結果と店舗詳細の両方から使うので、
+/// 文言とリンク先を 1 か所にまとめる。利用規約でクレジットの改変は禁止されているので、文言は変えない。
+struct HotPepperCreditView: View {
+    /// ご利用案内で指定されたリンク先。
+    private static let serviceURL = URL(string: "http://webservice.recruit.co.jp/")
+
+    var body: some View {
+        VStack(spacing: 2) {
+            poweredBy
+            // ご利用案内の「画像利用の際は【画像提供：ホットペッパー グルメ】と必ず明記」が、
+            // クレジットの画像のことかお店の写真のことか読み切れないので、お店の写真を出すこのアプリでは並べて出す。
+            Text("【画像提供：ホットペッパー グルメ】")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+        }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
+    }
+
+    @ViewBuilder
+    private var poweredBy: some View {
+        // ご利用案内の HTML と同じく、リンクは「ホットペッパーグルメ Webサービス」の部分。
+        // Link の中では `.secondary` がリンクの色（青）を薄くした色になるので、「Powered by」はシステムの灰色を指定する。
+        let label = Text("Powered by \(Text("ホットペッパーグルメ Webサービス").foregroundStyle(.tint).underline())")
+            .font(.footnote)
+            .foregroundStyle(Color(uiColor: .secondaryLabel))
+        // 決まった文字列なので URL は必ず作れるが、強制アンラップを避けるため、作れなかったときも文言だけは出す
+        // （表示の義務を満たすため）。
+        if let url = Self.serviceURL {
+            Link(destination: url) {
+                label
+                    // 文字が小さいので、押せる部分を 44pt 以上にする。
+                    .frame(minHeight: 44)
+                    .contentShape(.rect)
+            }
+        } else {
+            label
+        }
+    }
+}
+
+#Preview {
+    HotPepperCreditView()
+        .padding()
+}

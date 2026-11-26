@@ -24,6 +24,12 @@ struct ShopDetailView: View {
                     }
                 }
             }
+
+            // 内容の最後（予算の枠の下）に出す（#7）。白い枠に入れず、内容と区別する。
+            Section {
+                HotPepperCreditView()
+            }
+            .listRowBackground(Color.clear)
         }
         .navigationTitle(content.name)
         // 店名は長いことが多く、大きい見出しだと何行にも折り返すので、上の小さい見出しにする。

@@ -20,7 +20,7 @@ nonisolated struct ShopDetailContent: Equatable, Sendable {
     }
 
     let name: String
-    /// 店名の下に出すジャンル。予算は「ディナーの予算」の枠で出すので、ここには入れない。
+    /// 店名の下に出すジャンル。予算は「予算」の枠で出すので、ここには入れない。
     let genre: String?
     /// 店名の下に小さく出す一言。店の説明の飾りで、探す情報ではないので、空なら出さない。
     let catchCopy: String?
@@ -52,12 +52,14 @@ nonisolated struct ShopDetailContent: Equatable, Sendable {
                     Item(label: "アクセス", value: Self.nonEmpty(shop.access)),
                 ]
             ),
-            // API リファレンスでは、budget の name・average はどちらも「ディナー予算」。
-            // 昼の値段と取り違えないように、枠の見出しに「ディナー」と書く。
+            // API リファレンスでは budget の name は「検索用ディナー予算」、average は「平均ディナー予算」だが、
+            // average はお店が書く自由な文で、実際には「ランチ 1501～2000円」のように昼の値段が入っている店もあった
+            // （#7 の確認中に白川郷の店で見つけた）。枠の見出しを「ディナーの予算」にすると昼の値段がディナーに見えるので、
+            // 見出しは「予算」にし、ディナーだと決まっている name だけ項目名に「ディナー」と書く。
             Section(
-                title: "ディナーの予算",
+                title: "予算",
                 items: [
-                    Item(label: "目安", value: Self.nonEmpty(shop.budget.name)),
+                    Item(label: "ディナーの目安", value: Self.nonEmpty(shop.budget.name)),
                     Item(label: "平均", value: Self.nonEmpty(shop.budget.average)),
                 ]
             ),

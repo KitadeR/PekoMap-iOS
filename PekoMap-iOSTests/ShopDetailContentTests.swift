@@ -29,9 +29,9 @@ struct ShopDetailContentTests {
                     ]
                 ),
                 .init(
-                    title: "ディナーの予算",
+                    title: "予算",
                     items: [
-                        .init(label: "目安", value: "2001～3000円"),
+                        .init(label: "ディナーの目安", value: "2001～3000円"),
                         .init(label: "平均", value: "2500円"),
                     ]
                 ),
@@ -48,8 +48,8 @@ struct ShopDetailContentTests {
         let hours = try #require(content.sections.first { $0.title == "営業時間" })
         #expect(hours.items.map(\.label) == ["営業時間", "定休日"])
         #expect(hours.items[1].value == nil)
-        let budget = try #require(content.sections.first { $0.title == "ディナーの予算" })
-        #expect(budget.items == [.init(label: "目安", value: nil), .init(label: "平均", value: nil)])
+        let budget = try #require(content.sections.first { $0.title == "予算" })
+        #expect(budget.items == [.init(label: "ディナーの目安", value: nil), .init(label: "平均", value: nil)])
     }
 
     /// ジャンルとキャッチコピーは店名の下の飾りなので、空なら nil にして出さない。
@@ -60,6 +60,18 @@ struct ShopDetailContentTests {
 
         #expect(content.genre == nil)
         #expect(content.catchCopy == nil)
+    }
+
+    /// 平均の予算はお店が書く自由な文で、昼の値段が入ることもある（実際の API で確認）。
+    /// 見出しを「予算」にし、文は書き換えずにそのまま出す。
+    @Test func averageBudgetIsShownAsWrittenUnderBudgetSection() throws {
+        let shop = try makeDetailShop(["budget": ["name": "", "average": "ランチ 1501～2000円"]])
+
+        let content = ShopDetailContent(shop: shop)
+
+        let budget = try #require(content.sections.last)
+        #expect(budget.title == "予算")
+        #expect(budget.items[1] == .init(label: "平均", value: "ランチ 1501～2000円"))
     }
 
     @Test func valuesAreTrimmed() throws {
