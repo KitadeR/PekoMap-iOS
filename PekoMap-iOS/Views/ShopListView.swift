@@ -57,6 +57,10 @@ struct ShopListView: View {
                         }
                     }
                     moreFooter(more)
+                    // 一覧の一番下に出す（#7。置き場所の決まりは無く、店を探す邪魔にならない場所にした）。
+                    // 次のページがあるときも出しておき、読み込みに失敗しても表示の義務を満たせるようにする。
+                    HotPepperCreditView()
+                        .listRowSeparator(.hidden)
                 } header: {
                     Text("\(viewModel.query.range.label) 以内に \(totalCount) 件")
                 }
