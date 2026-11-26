@@ -1,0 +1,124 @@
+import SwiftUI
+
+/// 店舗詳細画面。検索結果で選んだお店の情報を出し、ホットペッパーグルメの店舗ページを開けるようにする。
+struct ShopDetailView: View {
+    private let content: ShopDetailContent
+
+    init(shop: Shop) {
+        content = ShopDetailContent(shop: shop)
+    }
+
+    var body: some View {
+        List {
+            Section {
+                header
+            }
+            .listRowBackground(Color.clear)
+            // 写真を下の枠と同じ幅いっぱいに出すため、この行だけ左右の余白をなくす。
+            .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 12, trailing: 0))
+
+            ForEach(content.sections, id: \.title) { section in
+                Section(section.title) {
+                    ForEach(section.items, id: \.label) { item in
+                        ItemRow(item: item)
+                    }
+                }
+            }
+        }
+        .navigationTitle(content.name)
+        // 店名は長いことが多く、大きい見出しだと何行にも折り返すので、上の小さい見出しにする。
+        .navigationBarTitleDisplayMode(.inline)
+        // 毎回一番下までスクロールしなくても押せるように、画面の下に固定する（#13 で決めた）。
+        .safeAreaInset(edge: .bottom) {
+            if let pageURL = content.pageURL {
+                pageButton(pageURL)
+            }
+        }
+    }
+
+    private var header: some View {
+        VStack(spacing: 6) {
+            ShopPhoto(url: content.photoURL)
+                .padding(.bottom, 6)
+            VStack(spacing: 6) {
+                Text(content.name)
+                    .font(.title2.bold())
+                if let genre = content.genre {
+                    Text(genre)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                if let catchCopy = content.catchCopy {
+                    Text(catchCopy)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            // 写真は幅いっぱいだが、文字は画面の端につかないように余白を残す。
+            .padding(.horizontal)
+        }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
+    }
+
+    private func pageButton(_ url: URL) -> some View {
+        // 自前の WebView は作らず、Link で Safari に任せる（AGENTS.md の決まり）。
+        Link(destination: url) {
+            Label("ホットペッパーグルメで見る", systemImage: "arrow.up.forward.square")
+                .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.borderedProminent)
+        .controlSize(.large)
+        .padding(.horizontal)
+        .padding(.vertical, 8)
+        .background(.bar)
+    }
+}
+
+/// 情報の 1 行。値が無いときも行を残して「情報なし」と出す。
+private struct ItemRow: View {
+    let item: ShopDetailContent.Item
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(item.label)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            Text(item.value ?? "情報なし")
+                .foregroundStyle(item.value == nil ? .secondary : .primary)
+        }
+        .padding(.vertical, 2)
+        // 「営業時間、17:00～23:00」のように、ラベルと値を続けて読み上げる。
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// 店舗の写真。幅いっぱいの正方形で出す。
+private struct ShopPhoto: View {
+    let url: URL?
+
+    var body: some View {
+        // API の写真は最大 238px なので、幅いっぱい（iPhone 17 Pro で 370pt）だと約 4.7 倍に引き伸ばし、
+        // 近くで見るとぼやける。それでも詳細画面では、どんな料理かが伝わることを優先した（#13。130pt と見比べて決めた）。
+        // 幅を数字で決めず、画面の幅に合わせた正方形にする（機種ごとに幅が違うため）。
+        Color.clear
+            .aspectRatio(1, contentMode: .fit)
+            .overlay {
+                AsyncImage(url: url) { phase in
+                    if let image = phase.image {
+                        image.resizable().scaledToFill()
+                    } else {
+                        // 読み込み中・失敗・写真が無い店で同じ見た目にし、画面の高さが変わらないようにする。
+                        Image(systemName: "fork.knife")
+                            .font(.largeTitle)
+                            .foregroundStyle(.tertiary)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .background(.fill.tertiary)
+                    }
+                }
+            }
+            .clipShape(.rect(cornerRadius: 20))
+            // 店名を読み上げれば十分なので、写真は飾りとして読み上げない。
+            .accessibilityHidden(true)
+    }
+}
