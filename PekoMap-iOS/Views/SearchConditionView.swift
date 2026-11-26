@@ -3,12 +3,15 @@ import SwiftUI
 /// 検索条件画面。現在地を取得し、検索半径を選んで検索結果画面へ進む。
 struct SearchConditionView: View {
     @State private var viewModel = SearchConditionViewModel()
-    /// 検索ボタンで決まった条件。値が入ると検索結果画面へ移る。
-    @State private var submittedQuery: ShopSearchQuery?
+    /// 画面の移動の履歴。検索条件 → 検索結果（`ShopSearchQuery`）→ 店舗詳細（`Shop`）の順に積む。
+    /// 検索結果への移動を `navigationDestination(item:)`、詳細への移動を `NavigationLink(value:)` と
+    /// 別々の仕組みで行うと、詳細に進んだときに検索条件画面まで戻ってしまった（シミュレータで確認）。
+    /// そのため、どちらも値を積む同じ仕組みにそろえる。
+    @State private var path = NavigationPath()
     @Environment(\.openURL) private var openURL
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             Form {
                 Section("現在地") {
                     locationContent
@@ -23,7 +26,9 @@ struct SearchConditionView: View {
                 }
                 Section {
                     Button {
-                        submittedQuery = viewModel.searchQuery
+                        if let query = viewModel.searchQuery {
+                            path.append(query)
+                        }
                     } label: {
                         Text("この条件で探す")
                             .frame(maxWidth: .infinity)
@@ -36,8 +41,13 @@ struct SearchConditionView: View {
                 .listRowInsets(EdgeInsets())
             }
             .navigationTitle("お店を探す")
-            .navigationDestination(item: $submittedQuery) { query in
-                ShopListPlaceholderView(query: query)
+            .navigationDestination(for: ShopSearchQuery.self) { query in
+                ShopListView(query: query)
+            }
+            // 検索結果の行を押したときの移動先。SwiftUI は NavigationStack の根元に近い宣言を使うので、
+            // 検索結果画面の中ではなくここで宣言する。
+            .navigationDestination(for: Shop.self) { shop in
+                ShopDetailPlaceholderView(shop: shop)
             }
             // 表示時に加えて、許可の状態が変わったとき（ダイアログの回答・設定アプリから戻った）にも呼ばれる。
             .task(id: viewModel.locationAuthorization) {
