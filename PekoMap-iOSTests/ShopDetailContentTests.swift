@@ -26,7 +26,8 @@ struct ShopDetailContentTests {
                     items: [
                         .init(label: "住所", value: "東京都渋谷区道玄坂1-2-3"),
                         .init(label: "アクセス", value: "渋谷駅ハチ公口より徒歩3分"),
-                    ]
+                    ],
+                    location: content.sections[1].location
                 ),
                 .init(
                     title: "予算",
@@ -85,6 +86,57 @@ struct ShopDetailContentTests {
         let content = ShopDetailContent(shop: try makeDetailShop(["urls": ["pc": ""]]))
 
         #expect(content.pageURL == nil)
+    }
+
+    /// 「場所」の枠にだけ地図と経路を出し、「マップ」アプリの URL は Apple の unified Maps URLs の形で作る。
+    @Test func placeSectionHasLocationWithMapsURLs() throws {
+        let content = ShopDetailContent(shop: try makeDetailShop())
+
+        #expect(content.sections.filter { $0.location != nil }.map(\.title) == ["場所"])
+        let location = try #require(content.sections.first { $0.title == "場所" }?.location)
+        #expect(location.latitude == 35.658)
+        #expect(location.longitude == 139.7016)
+        #expect(
+            location.walkingDirectionsURL
+                == URL(string: "https://maps.apple.com/directions?destination=35.658,139.7016&mode=walking")
+        )
+        let place = try #require(URLComponents(url: location.placeURL, resolvingAgainstBaseURL: false))
+        #expect(place.host == "maps.apple.com")
+        #expect(place.path == "/place")
+        #expect(
+            place.queryItems == [
+                URLQueryItem(name: "coordinate", value: "35.658,139.7016"),
+                URLQueryItem(name: "name", value: "炭火焼鳥 とりまる 渋谷店"),
+            ]
+        )
+    }
+
+    /// 店名に日本語・空白・& が入っても、URL の中で区切りとして読まれないようにエンコードされる。
+    @Test func shopNameIsEncodedInPlaceURL() throws {
+        let content = ShopDetailContent(shop: try makeDetailShop(["name": "焼鳥 & 酒 とり"]))
+
+        let location = try #require(content.sections[1].location)
+        #expect(!location.placeURL.absoluteString.contains(" "))
+        let place = try #require(URLComponents(url: location.placeURL, resolvingAgainstBaseURL: false))
+        #expect(place.queryItems?.last == URLQueryItem(name: "name", value: "焼鳥 & 酒 とり"))
+    }
+
+    /// 緯度経度が (0, 0) や範囲外なら、海の上の地図やでたらめな経路を出さないよう nil にする。
+    @Test(arguments: [(0.0, 0.0), (91.0, 139.7), (35.6, 181.0)])
+    func invalidCoordinateHasNoLocation(latitude: Double, longitude: Double) throws {
+        let content = ShopDetailContent(shop: try makeDetailShop(["lat": latitude, "lng": longitude]))
+
+        #expect(content.sections[1].title == "場所")
+        #expect(content.sections[1].location == nil)
+        // 地図が出なくても、住所とアクセスの行は残る。
+        #expect(content.sections[1].items.count == 2)
+    }
+
+    /// 共有では、受け取った人が何の店か分かるように店名を添える。
+    @Test func shareMessageIsShopName() throws {
+        let content = ShopDetailContent(shop: try makeDetailShop())
+
+        #expect(content.shareMessage == "炭火焼鳥 とりまる 渋谷店")
     }
 
     /// 詳細では、一覧で使う半角カナの `mobile_access` ではなく `access` を出す。

@@ -1,6 +1,7 @@
+import MapKit
 import SwiftUI
 
-/// 店舗詳細画面。検索結果で選んだお店の情報を出し、ホットペッパーグルメの店舗ページを開けるようにする。
+/// 店舗詳細画面。検索結果で選んだお店の情報を出し、店舗ページ・地図・経路を開いたり、お店を共有したりできるようにする。
 struct ShopDetailView: View {
     private let content: ShopDetailContent
 
@@ -19,8 +20,18 @@ struct ShopDetailView: View {
 
             ForEach(content.sections, id: \.title) { section in
                 Section(section.title) {
+                    if let location = section.location {
+                        ShopLocationMap(name: content.name, location: location)
+                            .listRowInsets(EdgeInsets())
+                    }
                     ForEach(section.items, id: \.label) { item in
                         ItemRow(item: item)
+                    }
+                    if let location = section.location {
+                        // アプリの中に経路は描かず、「マップ」アプリに任せる（#19 で決めた）。
+                        Link(destination: location.walkingDirectionsURL) {
+                            Label("徒歩の経路を「マップ」で見る", systemImage: "figure.walk")
+                        }
                     }
                 }
             }
@@ -34,6 +45,16 @@ struct ShopDetailView: View {
         .navigationTitle(content.name)
         // 店名は長いことが多く、大きい見出しだと何行にも折り返すので、上の小さい見出しにする。
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if let pageURL = content.pageURL {
+                // 共有は、iOS でよく置かれる右上に置く（#19 で決めた）。
+                ToolbarItem(placement: .topBarTrailing) {
+                    ShareLink(item: pageURL, subject: Text(content.shareMessage), message: Text(content.shareMessage)) {
+                        Label("共有", systemImage: "square.and.arrow.up")
+                    }
+                }
+            }
+        }
         // 毎回一番下までスクロールしなくても押せるように、画面の下に固定する（#13 で決めた）。
         .safeAreaInset(edge: .bottom) {
             if let pageURL = content.pageURL {
@@ -96,6 +117,38 @@ private struct ItemRow: View {
         .padding(.vertical, 2)
         // 「営業時間、17:00～23:00」のように、ラベルと値を続けて読み上げる。
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// お店の場所を示す小さな地図。押すと「マップ」アプリでお店の場所を開く。
+private struct ShopLocationMap: View {
+    let name: String
+    let location: ShopDetailContent.Location
+
+    /// 地図に映す範囲（縦横のメートル）。お店のまわりの通りや駅との位置関係が分かる程度にした。
+    private static let span: CLLocationDistance = 500
+
+    var body: some View {
+        let coordinate = CLLocationCoordinate2D(latitude: location.latitude, longitude: location.longitude)
+        Link(destination: location.placeURL) {
+            // 高さを数字で決めず、幅に合わせた横長にする（機種ごとに幅が違うため）。
+            Color.clear
+                .aspectRatio(2, contentMode: .fit)
+                .overlay {
+                    Map(
+                        initialPosition: .region(
+                            MKCoordinateRegion(
+                                center: coordinate, latitudinalMeters: Self.span, longitudinalMeters: Self.span)
+                        ),
+                        interactionModes: []
+                    ) {
+                        Marker(name, coordinate: coordinate)
+                    }
+                    // 地図が押した操作を受け取ると Link が反応しないので、地図には操作させない。
+                    .allowsHitTesting(false)
+                }
+        }
+        .accessibilityLabel("\(name)の地図。「マップ」で開く")
     }
 }
 
