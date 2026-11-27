@@ -122,7 +122,8 @@ private struct ShopRow: View {
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
-                Text(shop.mobileAccess)
+                // アクセスは課題で一覧に必ず出す項目なので、空でも行を消さず「無い」と分かるようにする（#8）。
+                Text(ShopText.access(shop.mobileAccess) ?? "アクセス情報なし")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
