@@ -110,18 +110,7 @@ private struct ShopPhoto: View {
         Color.clear
             .aspectRatio(1, contentMode: .fit)
             .overlay {
-                AsyncImage(url: url) { phase in
-                    if let image = phase.image {
-                        image.resizable().scaledToFill()
-                    } else {
-                        // 読み込み中・失敗・写真が無い店で同じ見た目にし、画面の高さが変わらないようにする。
-                        Image(systemName: "fork.knife")
-                            .font(.largeTitle)
-                            .foregroundStyle(.tertiary)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .background(.fill.tertiary)
-                    }
-                }
+                ShopPhotoImage(url: url, placeholderIconFont: .largeTitle)
             }
             .clipShape(.rect(cornerRadius: 20))
             // 店名を読み上げれば十分なので、写真は飾りとして読み上げない。

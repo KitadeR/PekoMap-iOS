@@ -132,22 +132,11 @@ private struct ShopRow: View {
     }
 
     private var thumbnail: some View {
-        AsyncImage(url: shop.photo.thumbnailURL) { phase in
-            if let image = phase.image {
-                image.resizable().scaledToFill()
-            } else {
-                // 読み込み中・失敗・写真が無い店で同じ見た目にし、行の高さが変わらないようにする。
-                Image(systemName: "fork.knife")
-                    .font(.title2)
-                    .foregroundStyle(.tertiary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(.fill.tertiary)
-            }
-        }
-        .frame(width: Self.thumbnailSize, height: Self.thumbnailSize)
-        .clipShape(.rect(cornerRadius: 10))
-        // 店名を読み上げれば十分なので、写真は飾りとして読み上げない。
-        .accessibilityHidden(true)
+        ShopPhotoImage(url: shop.photo.thumbnailURL, placeholderIconFont: .title2)
+            .frame(width: Self.thumbnailSize, height: Self.thumbnailSize)
+            .clipShape(.rect(cornerRadius: 10))
+            // 店名を読み上げれば十分なので、写真は飾りとして読み上げない。
+            .accessibilityHidden(true)
     }
 }
 
@@ -179,4 +168,5 @@ extension ShopListViewModel.LoadError {
     NavigationStack {
         ShopListView(query: ShopSearchQuery(latitude: 35.658, longitude: 139.7016))
     }
+    .environment(ShopImageLoader())
 }

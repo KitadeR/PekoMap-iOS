@@ -94,4 +94,5 @@ struct SearchConditionView: View {
 
 #Preview {
     SearchConditionView()
+        .environment(ShopImageLoader())
 }
