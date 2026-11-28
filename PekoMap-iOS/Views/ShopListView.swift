@@ -29,10 +29,15 @@ struct ShopListView: View {
             ContentUnavailableView {
                 Label("近くにお店が見つかりません", systemImage: "fork.knife")
             } description: {
-                Text("検索範囲を広げて、もう一度探してみてください。")
+                // 絞り込んでいるときは、条件を減らすことも案内する（範囲を広げるだけでは見つからないことがあるため）。
+                Text(
+                    viewModel.query.hasFilters
+                        ? "検索範囲を広げるか、絞り込みの条件を減らして、もう一度探してみてください。"
+                        : "検索範囲を広げて、もう一度探してみてください。"
+                )
             } actions: {
-                // 検索範囲は検索条件画面で選ぶので、そこへ戻る。
-                Button("検索範囲を変える") { dismiss() }
+                // 検索範囲と絞り込みは検索条件画面で選ぶので、そこへ戻る。
+                Button(viewModel.query.hasFilters ? "条件を変える" : "検索範囲を変える") { dismiss() }
                     .buttonStyle(.bordered)
             }
         case .failed(let error):

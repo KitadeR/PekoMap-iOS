@@ -24,10 +24,18 @@ nonisolated struct ShopSearchQuery: Sendable, Hashable {
     var latitude: Double
     var longitude: Double
     var range: SearchRange = .m1000
+    /// nil なら絞り込まない。API で 2 つ以上渡すと「どれかに当てはまる店」になり、選んだつもりと違う結果に
+    /// なりやすいので、1 つだけ持つ（渋谷 1km でラーメン 16 件＋居酒屋 483 件＝2 つ指定で 499 件だった）。
+    var genre: ShopGenre? = nil
+    /// 空なら絞り込まない。複数選ぶと、すべてに当てはまるお店に絞られる。
+    var features: Set<ShopFeature> = []
     /// 何件目から取得するか（1 始まり）。
     var start: Int = 1
     /// 1 回の取得件数。API の上限は 100 だが、一覧の初回表示を速くするため小さめにする。
     var count: Int = 20
+
+    /// ジャンルか特徴で絞り込んでいるか。0 件のときの案内を変えるのに使う。
+    var hasFilters: Bool { genre != nil || !features.isEmpty }
 }
 
 nonisolated enum HotPepperAPIError: Error, Equatable {
@@ -85,7 +93,7 @@ nonisolated struct HotPepperAPIClient: ShopSearching {
         guard var components = URLComponents(string: Self.endpoint) else {
             throw HotPepperAPIError.invalidRequestURL
         }
-        components.queryItems = [
+        var queryItems = [
             URLQueryItem(name: "key", value: apiKey),
             URLQueryItem(name: "lat", value: String(query.latitude)),
             URLQueryItem(name: "lng", value: String(query.longitude)),
@@ -94,6 +102,15 @@ nonisolated struct HotPepperAPIClient: ShopSearching {
             URLQueryItem(name: "count", value: String(query.count)),
             URLQueryItem(name: "format", value: "json"),
         ]
+        if let genre = query.genre {
+            queryItems.append(URLQueryItem(name: "genre", value: genre.code))
+        }
+        // 選んでいない特徴は送らない（公式リファレンスで 0 は「絞り込まない」なので、送らなくても同じ）。
+        // `Set` は順番が決まらないので、`allCases` の順に並べ、毎回同じ URL になるようにする。
+        for feature in ShopFeature.allCases where query.features.contains(feature) {
+            queryItems.append(URLQueryItem(name: feature.parameterName, value: "1"))
+        }
+        components.queryItems = queryItems
         guard let url = components.url else { throw HotPepperAPIError.invalidRequestURL }
         var request = URLRequest(url: url)
         request.timeoutInterval = 15
