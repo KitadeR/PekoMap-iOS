@@ -37,6 +37,28 @@ struct SearchConditionViewModelTests {
         #expect(viewModel.searchQuery?.range == .m300)
     }
 
+    @Test func selectedFiltersGoIntoSearchQuery() async throws {
+        let provider = LocationProvider(manager: FakeLocationManager(status: .authorizedWhenInUse))
+        let viewModel = SearchConditionViewModel(locationProvider: provider)
+        let update = Task { await viewModel.updateLocationIfNeeded() }
+        await settle()
+        provider.handleLocations([shibuya])
+        await update.value
+        #expect(viewModel.searchQuery?.hasFilters == false)
+
+        let cafe = try #require(ShopGenre.all.first { $0.name == "カフェ・スイーツ" })
+        viewModel.genre = cafe
+        viewModel.setFeature(.privateRoom, isSelected: true)
+        viewModel.setFeature(.lunch, isSelected: true)
+        viewModel.setFeature(.lunch, isSelected: false)
+
+        #expect(viewModel.isSelected(.privateRoom))
+        #expect(!viewModel.isSelected(.lunch))
+        #expect(viewModel.searchQuery?.genre == cafe)
+        #expect(viewModel.searchQuery?.features == [.privateRoom])
+        #expect(viewModel.searchQuery?.hasFilters == true)
+    }
+
     @Test func showsDeniedAndDisablesSearchWhenPermissionIsDenied() async {
         let viewModel = SearchConditionViewModel(
             locationProvider: LocationProvider(manager: FakeLocationManager(status: .denied)))

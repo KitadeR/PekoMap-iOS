@@ -75,6 +75,50 @@ struct HotPepperAPIClientTests {
         #expect(items["format"] == "json")
     }
 
+    /// 絞り込みを選んでいないときは、ジャンルも特徴も送らない（今までどおりの検索になる）。
+    @Test func omitsFiltersWhenNoneAreSelected() throws {
+        let client = HotPepperAPIClient(apiKey: "dummy-key")
+        let names = try queryItemNames(client.makeRequest(for: ShopSearchQuery(latitude: 35.0, longitude: 139.5)))
+
+        #expect(!names.contains("genre"))
+        for feature in ShopFeature.allCases {
+            #expect(!names.contains(feature.parameterName))
+        }
+    }
+
+    @Test func sendsSelectedGenreAndFeatures() throws {
+        let client = HotPepperAPIClient(apiKey: "dummy-key")
+        let ramen = try #require(ShopGenre.all.first { $0.name == "ラーメン" })
+        let query = ShopSearchQuery(
+            latitude: 35.0, longitude: 139.5, genre: ramen, features: [.privateRoom, .midnight])
+
+        let request = try client.makeRequest(for: query)
+        let components = try #require(request.url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false) })
+        let items = components.queryItems ?? []
+
+        #expect(items.filter { $0.name == "genre" }.map(\.value) == ["G013"])
+        #expect(items.first { $0.name == "private_room" }?.value == "1")
+        #expect(items.first { $0.name == "midnight" }?.value == "1")
+        #expect(!items.contains { $0.name == "non_smoking" })
+        #expect(!items.contains { $0.name == "lunch" })
+        #expect(!items.contains { $0.name == "child" })
+    }
+
+    /// 特徴は `Set` で持つが、URL の並びは毎回同じになる（キャッシュや比較で別の URL と扱われないように）。
+    @Test func featuresAreSentInStableOrder() throws {
+        let client = HotPepperAPIClient(apiKey: "dummy-key")
+        let query = ShopSearchQuery(latitude: 35.0, longitude: 139.5, features: Set(ShopFeature.allCases))
+
+        let names = try queryItemNames(client.makeRequest(for: query))
+
+        #expect(names.suffix(5) == ["private_room", "non_smoking", "child", "lunch", "midnight"])
+    }
+
+    private func queryItemNames(_ request: URLRequest) throws -> [String] {
+        let components = try #require(request.url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false) })
+        return (components.queryItems ?? []).map(\.name)
+    }
+
     @Test func refusesToBuildRequestWithoutAPIKey() {
         let client = HotPepperAPIClient(apiKey: nil)
         #expect(throws: HotPepperAPIError.missingAPIKey) {

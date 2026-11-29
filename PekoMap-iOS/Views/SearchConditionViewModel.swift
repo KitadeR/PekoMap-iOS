@@ -17,6 +17,9 @@ final class SearchConditionViewModel {
 
     private(set) var locationState: LocationState = .idle
     var range: SearchRange = .m1000
+    /// 絞り込みは任意。何も選ばなければ、今までどおり現在地と半径だけで探す。
+    var genre: ShopGenre?
+    private(set) var features: Set<ShopFeature> = []
 
     @ObservationIgnored private let locationProvider: LocationProvider
 
@@ -33,7 +36,26 @@ final class SearchConditionViewModel {
     /// 検索結果画面に渡す条件。現在地が取れるまでは nil にして、検索ボタンを押せないようにする。
     var searchQuery: ShopSearchQuery? {
         guard case .located(let coordinate) = locationState else { return nil }
-        return ShopSearchQuery(latitude: coordinate.latitude, longitude: coordinate.longitude, range: range)
+        return ShopSearchQuery(
+            latitude: coordinate.latitude,
+            longitude: coordinate.longitude,
+            range: range,
+            genre: genre,
+            features: features
+        )
+    }
+
+    func isSelected(_ feature: ShopFeature) -> Bool {
+        features.contains(feature)
+    }
+
+    /// 「もっと細かく」のスイッチを切り替えたときに呼ぶ。
+    func setFeature(_ feature: ShopFeature, isSelected: Bool) {
+        if isSelected {
+            features.insert(feature)
+        } else {
+            features.remove(feature)
+        }
     }
 
     /// 画面の表示時と、位置情報の許可が変わったときに呼ぶ。必要なときだけ現在地を取り直す。

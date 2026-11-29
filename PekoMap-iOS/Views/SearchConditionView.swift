@@ -8,6 +8,8 @@ struct SearchConditionView: View {
     /// 別々の仕組みで行うと、詳細に進んだときに検索条件画面まで戻ってしまった（シミュレータで確認）。
     /// そのため、どちらも値を積む同じ仕組みにそろえる。
     @State private var path = NavigationPath()
+    /// 「もっと細かく」を開いているか。毎回は使わない条件なので、最初は閉じておき画面をすっきりさせる（#37 で決めた）。
+    @State private var isShowingMoreFilters = false
     @Environment(\.openURL) private var openURL
 
     var body: some View {
@@ -24,6 +26,7 @@ struct SearchConditionView: View {
                     }
                     .pickerStyle(.segmented)
                 }
+                filterSections
                 Section {
                     Button {
                         if let query = viewModel.searchQuery {
@@ -49,11 +52,71 @@ struct SearchConditionView: View {
             .navigationDestination(for: Shop.self) { shop in
                 ShopDetailView(shop: shop)
             }
+            .navigationDestination(for: SearchConditionRoute.self) { route in
+                switch route {
+                case .genrePicker:
+                    ShopGenrePickerView(selection: $viewModel.genre)
+                }
+            }
             // 表示時に加えて、許可の状態が変わったとき（ダイアログの回答・設定アプリから戻った）にも呼ばれる。
             .task(id: viewModel.locationAuthorization) {
                 await viewModel.updateLocationIfNeeded()
             }
         }
+    }
+
+    /// 絞り込みは 2 段にする。「何を食べたいか」はその場で決まっていることが多いのでジャンルはいつも見せ、
+    /// 毎回は使わない特徴は「もっと細かく」の中に入れる（#37 で Figma の案を見比べて決めた）。
+    @ViewBuilder
+    private var filterSections: some View {
+        Section("絞り込み（任意）") {
+            // 押すと別の画面に進んで 1 つ選ぶ。17 種類あり、横に並べると全部見えないため。
+            // 移動はほかの画面と同じく値を積む仕組みにそろえる（`path` のコメントを参照）。
+            NavigationLink(value: SearchConditionRoute.genrePicker) {
+                LabeledContent("ジャンル", value: viewModel.genre?.name ?? "指定しない")
+            }
+            Button {
+                withAnimation { isShowingMoreFilters.toggle() }
+            } label: {
+                moreFiltersLabel
+            }
+        }
+        if isShowingMoreFilters {
+            ForEach(ShopFeature.Group.allCases, id: \.self) { group in
+                Section(group.title) {
+                    ForEach(ShopFeature.features(in: group), id: \.self) { feature in
+                        Toggle(feature.label, isOn: featureBinding(feature))
+                    }
+                }
+            }
+        }
+    }
+
+    private var moreFiltersLabel: some View {
+        HStack {
+            // ボタンの中では `.primary`・`.secondary` もボタンの色（青）を元にした色になったので、
+            // 上の「ジャンル」の行とそろえるため、文字の色はシステムの色をそのまま指定する（シミュレータで確認）。
+            Text("もっと細かく")
+                .foregroundStyle(Color.primary)
+            Spacer()
+            // 閉じていると選んだ条件が見えず、かかっていることを忘れやすいので、選んだ数を出しておく。
+            if !viewModel.features.isEmpty {
+                Text("\(viewModel.features.count) 件")
+                    .foregroundStyle(Color.secondary)
+            }
+            Image(systemName: "chevron.right")
+                .font(.footnote.weight(.semibold))
+                .rotationEffect(.degrees(isShowingMoreFilters ? 90 : 0))
+                .accessibilityHidden(true)
+        }
+        .accessibilityValue(isShowingMoreFilters ? "開いています" : "閉じています")
+    }
+
+    private func featureBinding(_ feature: ShopFeature) -> Binding<Bool> {
+        Binding(
+            get: { viewModel.isSelected(feature) },
+            set: { viewModel.setFeature(feature, isSelected: $0) }
+        )
     }
 
     @ViewBuilder
@@ -90,6 +153,11 @@ struct SearchConditionView: View {
             .padding(.vertical, 4)
         }
     }
+}
+
+/// 検索条件画面から進む、検索結果と店舗詳細以外の画面。
+private enum SearchConditionRoute: Hashable {
+    case genrePicker
 }
 
 #Preview {
