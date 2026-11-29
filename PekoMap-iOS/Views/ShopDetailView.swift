@@ -19,7 +19,7 @@ struct ShopDetailView: View {
             .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 12, trailing: 0))
 
             ForEach(content.sections, id: \.title) { section in
-                Section(section.title) {
+                Section {
                     if let location = section.location {
                         ShopLocationMap(name: content.name, location: location)
                             .listRowInsets(EdgeInsets())
@@ -32,6 +32,14 @@ struct ShopDetailView: View {
                         Link(destination: location.walkingDirectionsURL) {
                             Label("徒歩の経路を「マップ」で見る", systemImage: "figure.walk")
                         }
+                    }
+                } header: {
+                    Text(section.title)
+                } footer: {
+                    // 「情報なし」だけだと、どうすれば分かるかが伝わらない。画面の下の「ホットペッパーグルメで見る」で
+                    // 確かめられることがあるので、その枠に空の項目があるときだけ 1 行添える（#32・#13 の「情報なし」）。
+                    if section.hasMissingValue, content.pageURL != nil {
+                        Text("情報なしの項目は、お店のページ（ホットペッパーグルメ）で確かめられることがあります。")
                     }
                 }
             }

@@ -27,21 +27,11 @@ struct SearchConditionView: View {
                     .pickerStyle(.segmented)
                 }
                 filterSections
-                Section {
-                    Button {
-                        if let query = viewModel.searchQuery {
-                            path.append(query)
-                        }
-                    } label: {
-                        Text("この条件で探す")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-                    .disabled(viewModel.searchQuery == nil)
-                }
-                .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets())
+            }
+            // 「もっと細かく」を開くとボタンが画面の下に隠れ、スクロールしないと押せなかった（#37 で気づいた）。
+            // 店舗詳細の「ホットペッパーグルメで見る」と同じく、画面の下に固定する（#32）。
+            .safeAreaInset(edge: .bottom) {
+                searchButton
             }
             .navigationTitle("お店を探す")
             .navigationDestination(for: ShopSearchQuery.self) { query in
@@ -90,6 +80,23 @@ struct SearchConditionView: View {
                 }
             }
         }
+    }
+
+    private var searchButton: some View {
+        Button {
+            if let query = viewModel.searchQuery {
+                path.append(query)
+            }
+        } label: {
+            Text("この条件で探す")
+                .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.borderedProminent)
+        .controlSize(.large)
+        .disabled(viewModel.searchQuery == nil)
+        .padding(.horizontal)
+        .padding(.vertical, 8)
+        .background(.bar)
     }
 
     private var moreFiltersLabel: some View {

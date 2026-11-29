@@ -54,6 +54,13 @@ struct ShopDetailContentTests {
     }
 
     /// ジャンルとキャッチコピーは店名の下の飾りなので、空なら nil にして出さない。
+    /// 「情報なし」の案内を添えるのは、空の項目がある枠だけ（#32）。
+    @Test func onlySectionsWithEmptyItemsHaveMissingValue() throws {
+        let content = ShopDetailContent(shop: try makeDetailShop(["close": ""]))
+
+        #expect(content.sections.map(\.hasMissingValue) == [true, false, false])
+    }
+
     @Test func emptyGenreAndCatchCopyBecomeNil() throws {
         let shop = try makeDetailShop(["catch": "", "genre": ["name": "", "catch": ""]])
 
