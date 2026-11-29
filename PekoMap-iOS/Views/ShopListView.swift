@@ -23,22 +23,29 @@ struct ShopListView: View {
     private var content: some View {
         switch viewModel.state {
         case .loading:
-            ProgressView("お店を探しています…")
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            ShopListPlaceholder()
         case .empty:
             ContentUnavailableView {
-                Label("近くにお店が見つかりません", systemImage: "fork.knife")
-            } description: {
-                // 絞り込んでいるときは、条件を減らすことも案内する（範囲を広げるだけでは見つからないことがあるため）。
-                Text(
-                    viewModel.query.hasFilters
-                        ? "検索範囲を広げるか、絞り込みの条件を減らして、もう一度探してみてください。"
-                        : "検索範囲を広げて、もう一度探してみてください。"
+                // 3km（これ以上広げられない）のときは、場所を変える案内なので地図のピンにする。
+                Label(
+                    "近くにお店が見つかりません",
+                    systemImage: viewModel.widerRange == nil ? "mappin.and.ellipse" : "magnifyingglass"
                 )
+            } description: {
+                Text(viewModel.emptyMessage)
             } actions: {
-                // 検索範囲と絞り込みは検索条件画面で選ぶので、そこへ戻る。
-                Button(viewModel.query.hasFilters ? "条件を変える" : "検索範囲を変える") { dismiss() }
-                    .buttonStyle(.bordered)
+                if let wider = viewModel.widerRange {
+                    // 一番やりそうな次の一歩を、選ぶだけで済むようにする（Nielsen Norman Group「Error-Message Guidelines」）。
+                    Button("\(wider.label) で探し直す") {
+                        Task { await viewModel.searchWider() }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    // 範囲や絞り込みを自分で選び直したい人のために、検索条件画面へ戻る道も残す。
+                    Button("条件を変える") { dismiss() }
+                } else {
+                    Button("条件を変える") { dismiss() }
+                        .buttonStyle(.bordered)
+                }
             }
         case .failed(let error):
             ContentUnavailableView {
@@ -52,6 +59,15 @@ struct ShopListView: View {
                     }
                     .buttonStyle(.bordered)
                 }
+                #if DEBUG
+                    // 使う人には出さない作る側の言葉なので、開発用のビルドでだけ出す。リポジトリから取って
+                    // そのままビルドすると必ずこの画面になるので、何をすればいいかが分かるようにする。
+                    if error == .missingAPIKey {
+                        Text("開発用：Config/Secrets.xcconfig に HOTPEPPER_API_KEY を入れてください")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                #endif
             }
         case .loaded(let shops, let totalCount, let more):
             List {
@@ -112,7 +128,8 @@ private struct ShopRow: View {
 
     /// 写真の一辺。API の写真は最大でも 238px で、iPhone は 1pt を 3px で描くため、
     /// これより大きくすると引き伸ばされてぼやける（#12 で画質を優先して決めた）。
-    private static let thumbnailSize: CGFloat = 80
+    /// 読み込み中の仮の枠（`ShopListPlaceholder`）も同じ大きさにするので、このファイルの中から使えるようにしている。
+    static let thumbnailSize: CGFloat = 80
 
     var body: some View {
         HStack(spacing: 12) {
@@ -150,14 +167,15 @@ extension ShopListViewModel.LoadError {
     fileprivate var title: String {
         switch self {
         case .network, .server: "お店を読み込めませんでした"
-        case .configuration: "お店を検索できません"
+        case .configuration, .missingAPIKey: "今はお店を検索できません"
         }
     }
 
+    /// 「API キー」「IP アドレス」のような作る側の言葉は出さず、使う人ができることだけを書く（#32・Apple HIG「Writing」）。
     fileprivate var message: String {
         switch self {
         case .network: "通信状態のよい場所で、もう一度お試しください。"
-        case .configuration: "アプリの設定（API キー）に問題があります。"
+        case .configuration, .missingAPIKey: "時間をおいて、もう一度開いてください。"
         case .server: "時間をおいて、もう一度お試しください。"
         }
     }
@@ -165,8 +183,49 @@ extension ShopListViewModel.LoadError {
     fileprivate var systemImage: String {
         switch self {
         case .network: "wifi.exclamationmark"
-        case .configuration, .server: "exclamationmark.triangle"
+        case .configuration, .missingAPIKey, .server: "exclamationmark.triangle"
         }
+    }
+}
+
+/// 1 ページ目を読み込んでいる間に出す、一覧の行の形をした仮の枠。真ん中のくるくるだけより、何が出てくるかを
+/// 先に見せられる（#32・Apple HIG「Loading」：できるだけ早く何かを表示する）。
+private struct ShopListPlaceholder: View {
+    /// 1 画面に収まるくらいの行数。数に意味は無い。
+    private static let rowCount = 6
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(0..<Self.rowCount, id: \.self) { _ in
+                    row
+                }
+            } header: {
+                Capsule()
+                    .fill(.quaternary)
+                    .frame(width: 140, height: 12)
+            }
+        }
+        .listStyle(.plain)
+        .scrollDisabled(true)
+        // 灰色の枠そのものに意味は無いので、ひとまとめにして「お店を探しています」と読み上げる。
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("お店を探しています")
+    }
+
+    private var row: some View {
+        HStack(spacing: 12) {
+            RoundedRectangle(cornerRadius: 10)
+                .fill(.quaternary)
+                .frame(width: ShopRow.thumbnailSize, height: ShopRow.thumbnailSize)
+            // 店名・ジャンル・アクセスの 3 行に見立てる。幅は画面の幅に合わせて伸び縮みさせる。
+            VStack(alignment: .leading, spacing: 8) {
+                Capsule().fill(.quaternary).frame(maxWidth: .infinity).frame(height: 14)
+                Capsule().fill(.quaternary).frame(maxWidth: 120).frame(height: 12)
+                Capsule().fill(.quaternary).frame(maxWidth: 180).frame(height: 10)
+            }
+        }
+        .padding(.vertical, 4)
     }
 }
 

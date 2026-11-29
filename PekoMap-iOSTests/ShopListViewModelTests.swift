@@ -153,7 +153,7 @@ struct ShopListViewModelTests {
     }
 
     @Test(arguments: [
-        (HotPepperAPIError.missingAPIKey, ShopListViewModel.LoadError.configuration),
+        (HotPepperAPIError.missingAPIKey, ShopListViewModel.LoadError.missingAPIKey),
         (.api(code: 2000, message: "APIキーが正しくありません"), .configuration),
         (.api(code: 1000, message: "サーバ障害"), .server),
         (.httpStatus(503), .server),
@@ -164,6 +164,76 @@ struct ShopListViewModelTests {
         await viewModel.loadIfNeeded()
 
         #expect(viewModel.state == .failed(expected))
-        #expect(expected.isRetryable == (expected != .configuration))
+        // 設定の問題は使う人がやり直しても直らないので、「もう一度読み込む」を出さない。
+        #expect(expected.isRetryable == (expected == .server))
+    }
+
+    // MARK: - 0 件のとき（#32）
+
+    /// 0 件なら、絞り込みはそのままで範囲だけ 1 段広げ、この画面のまま探し直す。
+    @Test func searchesWiderRangeWhenEmpty() async throws {
+        var filtered = query
+        filtered.features = [.privateRoom]
+        let searcher = FakeShopSearcher([
+            .success(try makePage(start: 1, count: 0, total: 0)),
+            .success(try makePage(start: 1, count: 2, total: 2)),
+        ])
+        let viewModel = ShopListViewModel(query: filtered, searcher: searcher)
+        await viewModel.loadIfNeeded()
+        #expect(viewModel.widerRange == .m2000)
+
+        await viewModel.searchWider()
+
+        #expect(searcher.queries.map(\.range) == [.m1000, .m2000])
+        #expect(searcher.queries.last?.features == [.privateRoom])
+        #expect(searcher.queries.last?.start == 1)
+        #expect(viewModel.query.range == .m2000)
+        #expect(shopIDs(viewModel.state) == ["J1", "J2"])
+    }
+
+    /// 3km は API の上限なので、それ以上は広げない。
+    @Test func doesNotWidenBeyondThreeKilometers() async throws {
+        var farthest = query
+        farthest.range = .m3000
+        let searcher = FakeShopSearcher([.success(try makePage(start: 1, count: 0, total: 0))])
+        let viewModel = ShopListViewModel(query: farthest, searcher: searcher)
+        await viewModel.loadIfNeeded()
+
+        await viewModel.searchWider()
+
+        #expect(viewModel.widerRange == nil)
+        #expect(searcher.queries.count == 1)
+        #expect(viewModel.state == .empty)
+    }
+
+    /// 0 件ではないとき（一覧が出ているとき）に呼ばれても、探し直さない。
+    @Test func searchWiderDoesNothingUnlessEmpty() async throws {
+        let searcher = FakeShopSearcher([.success(try makePage(start: 1, count: 1, total: 1))])
+        let viewModel = ShopListViewModel(query: query, searcher: searcher)
+        await viewModel.loadIfNeeded()
+
+        await viewModel.searchWider()
+
+        #expect(searcher.queries.count == 1)
+        #expect(viewModel.query.range == .m1000)
+    }
+
+    @Test(arguments: [
+        (SearchRange.m1000, false, "1km 以内にはお店がありませんでした。"),
+        (.m1000, true, "1km 以内には、この条件のお店がありませんでした。範囲を広げるか、絞り込みの条件を減らしてみてください。"),
+        (.m3000, false, "3km 以内にもお店がありませんでした。場所を変えて、もう一度探してみてください。"),
+        (.m3000, true, "3km 以内には、この条件のお店がありませんでした。絞り込みの条件を減らすか、場所を変えてみてください。"),
+    ])
+    func emptyMessageTellsWhatToDoNext(range: SearchRange, hasFilters: Bool, expected: String) {
+        var condition = query
+        condition.range = range
+        condition.features = hasFilters ? [.lunch] : []
+        let viewModel = ShopListViewModel(query: condition, searcher: FakeShopSearcher([]))
+
+        #expect(viewModel.emptyMessage == expected)
+    }
+
+    @Test func widerRangeStepsUpToThreeKilometers() {
+        #expect(SearchRange.allCases.map(\.wider) == [.m500, .m1000, .m2000, .m3000, nil])
     }
 }

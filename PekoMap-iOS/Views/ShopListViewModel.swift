@@ -32,8 +32,11 @@ final class ShopListViewModel {
     enum LoadError: Equatable {
         /// 通信できなかった。電波の届く場所でやり直せば直る。
         case network
-        /// API キーが無い・正しくない。アプリ側の設定の問題で、使う人がやり直しても直らない。
+        /// API キーが正しくない・使えない IP アドレス。アプリ側の設定の問題で、使う人がやり直しても直らない。
         case configuration
+        /// API キーが入っていない。`Secrets.xcconfig` は Git に入らないので、リポジトリから取ってそのまま
+        /// ビルドしたときに起きる。使う人への案内は `configuration` と同じで、開発用のビルドでだけ入れ方を出す。
+        case missingAPIKey
         /// サーバ側の問題や、想定外の応答。時間をおけば直ることがある。
         case server
 
@@ -42,7 +45,7 @@ final class ShopListViewModel {
             case is URLError:
                 self = .network
             case HotPepperAPIError.missingAPIKey:
-                self = .configuration
+                self = .missingAPIKey
             // 2000 は公式リファレンスで「API キーまたは IP アドレスの認証エラー」。
             case HotPepperAPIError.api(code: 2000, _):
                 self = .configuration
@@ -52,10 +55,16 @@ final class ShopListViewModel {
         }
 
         /// もう一度読み込めば直る見込みがあるか。設定の問題ではボタンを出しても直らないので出さない。
-        var isRetryable: Bool { self != .configuration }
+        var isRetryable: Bool {
+            switch self {
+            case .network, .server: true
+            case .configuration, .missingAPIKey: false
+            }
+        }
     }
 
-    let query: ShopSearchQuery
+    /// 0 件のときに範囲を広げて探し直すと変わるので `var`。画面の外からは変えない。
+    private(set) var query: ShopSearchQuery
     private(set) var state: State = .loading
 
     @ObservationIgnored private let searcher: any ShopSearching
@@ -89,6 +98,35 @@ final class ShopListViewModel {
     /// 1 ページ目の「もう一度読み込む」。
     func retry() async {
         guard case .failed = state else { return }
+        state = .loading
+        await loadIfNeeded()
+    }
+
+    /// 0 件のときに、1 段広げて探し直せる範囲。3km（API の上限）なら nil で、広げるボタンは出さない。
+    var widerRange: SearchRange? {
+        query.range.wider
+    }
+
+    /// 0 件のときの説明。何が見つからなかったかと、次にできることを書く（#32・Apple HIG「Writing」）。
+    var emptyMessage: String {
+        let range = query.range.label
+        switch (widerRange, query.hasFilters) {
+        case (.some, false):
+            return "\(range) 以内にはお店がありませんでした。"
+        case (.some, true):
+            return "\(range) 以内には、この条件のお店がありませんでした。範囲を広げるか、絞り込みの条件を減らしてみてください。"
+        case (nil, false):
+            return "\(range) 以内にもお店がありませんでした。場所を変えて、もう一度探してみてください。"
+        case (nil, true):
+            return "\(range) 以内には、この条件のお店がありませんでした。絞り込みの条件を減らすか、場所を変えてみてください。"
+        }
+    }
+
+    /// 0 件のときの「〇km で探し直す」。絞り込みはそのままで範囲だけ 1 段広げ、この画面のまま読み直す。
+    /// 検索条件画面に戻って選び直す手間を省くため（#32）。
+    func searchWider() async {
+        guard state == .empty, let wider = widerRange else { return }
+        query.range = wider
         state = .loading
         await loadIfNeeded()
     }

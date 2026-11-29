@@ -17,6 +17,11 @@ nonisolated enum SearchRange: Int, CaseIterable, Sendable {
         case .m3000: 3000
         }
     }
+
+    /// 1 段広い範囲。3km は API の上限なので nil。0 件のときに広げて探し直すのに使う。
+    var wider: SearchRange? {
+        SearchRange(rawValue: rawValue + 1)
+    }
 }
 
 /// 店舗検索の条件。

@@ -19,6 +19,11 @@ nonisolated struct ShopDetailContent: Equatable, Sendable {
         let items: [Item]
         /// 地図と経路のボタンを出すときだけ値がある（「場所」の枠）。住所と同じ枠に置き、場所の情報をまとめて見られるようにする。
         var location: Location? = nil
+
+        /// 「情報なし」の項目があるか。あるときだけ、お店のページで確かめられることを添える。
+        var hasMissingValue: Bool {
+            items.contains { $0.value == nil }
+        }
     }
 
     /// 地図と経路に使う、お店の場所。
