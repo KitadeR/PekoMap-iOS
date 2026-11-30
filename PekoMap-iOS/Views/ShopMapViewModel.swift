@@ -6,34 +6,42 @@ import Observation
 /// 地図や SwiftUI に頼らない計算だけを置き、単体テストで確かめられるようにする。
 @Observable
 final class ShopMapViewModel {
-    /// ピンの見せ方。写真の大きさ（pt）と、名前を出すか・カードの形にするか。
+    /// ピンの見せ方。写真の大きさ（pt）と、名前を出すか・カードの形にするか・隠すか。
     ///
     /// Figma「📌 地図の画面（まとめ）」の P4 で、Rhyme の地図を参考に決めた。Rhyme は画面の真ん中に近いかではなく、
-    /// ピンのまわりに空きがあるかで見せ方を変えている（周りにほかのピンが近いと小さな丸のまま、離れていると写真や
-    /// カードになる。11/30 にるわさんの画面録画で確かめた）。拡大するとお店どうしが画面の上で離れるので、
-    /// 結果として「近づくほど大きくなる」動きになる。
+    /// ピンのまわりに空きがあるかで見せ方を変えている（11/30 にるわさんの画面録画で確かめた）。拡大するとお店どうしが
+    /// 画面の上で離れるので、結果として「近づくほど大きくなる」動きになる。
     struct PinStyle: Equatable {
         var size: Double
         var showsName: Bool = false
         var showsCard: Bool = false
+        var isHidden: Bool = false
 
+        static let hidden = PinStyle(size: 0, isHidden: true)
         static let small = PinStyle(size: 28)
         static let medium = PinStyle(size: 40)
         static let large = PinStyle(size: 56, showsName: true)
         static let card = PinStyle(size: 56, showsName: true, showsCard: true)
 
-        /// いちばん近いほかのお店までの画面の上の距離（pt）から決める。それぞれの形が隣のピンに重ならない
-        /// くらいの空き（カードは幅約 140pt・名前は幅約 120pt）を目安にした。
-        static func style(forRoom points: Double) -> PinStyle {
-            if points >= cardRoom { return .card }
-            if points >= largeRoom { return .large }
-            if points >= mediumRoom { return .medium }
-            return .small
-        }
+        /// 大きいものから順に試す形。
+        static let candidates: [PinStyle] = [.card, .large, .medium, .small]
 
-        static let cardRoom: Double = 160
-        static let largeRoom: Double = 100
-        static let mediumRoom: Double = 46
+        /// 画面の上で占める大きさ（pt）。ピンはお店の場所を下の真ん中にして上に伸びる。名前は幅約 120pt、
+        /// カードは幅約 156pt なので、それを含めた大きさにする（ShopMapView のピンの形と合わせる）。
+        var footprint: (width: Double, height: Double) {
+            if showsCard { return (156, 150) }
+            if showsName { return (124, 82) }
+            return (size, size)
+        }
+    }
+
+    /// 地図に見えている縦の長さ（m）ごとに、出してよいいちばん大きな形。縮小しているときに 1 件だけ大きな
+    /// カードになると、渋谷駅前のような混んだ場所をまるごと隠してしまうため、カードは拡大したときだけにする。
+    /// 長さは仮の値（1km で探した最初の地図は縦約 3.2km）で、触って直す。
+    static func largestStyle(forVisibleHeightMeters meters: Double) -> PinStyle {
+        if meters >= 4_000 { return .medium }
+        if meters >= 1_500 { return .large }
+        return .card
     }
 
     /// 読み込んだお店のうち、見ているお店より後ろがこの件数以下になったら次のページを読む。
@@ -45,6 +53,8 @@ final class ShopMapViewModel {
     var selectedShopID: String?
     /// お店ごとのピンの見せ方。地図が動くたびに決め直す。
     private(set) var pinStyles: [String: PinStyle] = [:]
+    /// 大きいピンの下に隠れているお店の数（大きいピンのお店ごと）。
+    private(set) var hiddenCounts: [String: Int] = [:]
 
     init(list: ShopListViewModel) {
         self.list = list
@@ -92,43 +102,110 @@ final class ShopMapViewModel {
         }
     }
 
-    /// 地図が動いたときに呼ぶ。お店ごとに、画面の上でいちばん近いほかのお店までの距離を測り、ピンの見せ方を決め直す。
+    /// 地図が動いたときに呼ぶ。ピンが重ならないように、お店ごとの見せ方を決め直す。
+    ///
+    /// 優先する順（見ているお店 → 一覧の順＝ホットペッパーのおすすめ順）に、重ならないいちばん大きな形を選んでいく。
+    /// 近くのお店どうしで「どちらも大きくならない」ことがないよう、先のお店に場所を譲る（11/30 るわさん）。
+    /// 一覧の順は地図を動かしても変わらないので、少し動かしただけで大きいピンが入れ替わることもない。
+    /// 大きいピンの下に隠れる小さいピンは出さず、その数を大きいピンに「+2」のように出す。
     /// - Parameters:
     ///   - latitudeDelta: 地図に見えている縦の範囲（緯度の度）
     ///   - mapHeight: 地図の縦の大きさ（pt）
-    func cameraDidChange(latitudeDelta: Double, mapHeight: Double) {
+    ///   - heading: 地図の回転（度・北が 0）
+    func cameraDidChange(latitudeDelta: Double, mapHeight: Double, heading: Double = 0) {
         guard latitudeDelta > 0, mapHeight > 0 else { return }
-        let pointsPerDegree = mapHeight / latitudeDelta
-        let shops = shops
-        // 経度 1 度の長さは緯度によって縮むので、お店のあたりの緯度で直す（地図はこの範囲ではほぼ縦横同じ縮尺）。
-        let longitudeScale = cos((shops.first?.latitude ?? 0) * .pi / 180)
-        let points = shops.map {
-            (x: $0.longitude * longitudeScale * pointsPerDegree, y: $0.latitude * pointsPerDegree)
-        }
+        let largest = Self.largestStyle(forVisibleHeightMeters: latitudeDelta * 111_000)
+        let points = screenPoints(pointsPerDegree: mapHeight / latitudeDelta, heading: heading)
+
         var styles: [String: PinStyle] = [:]
-        // お店は 1 ページ 20 件ずつ増え、多くても数百件なので、全部の組み合わせを比べても間に合う。
-        for (index, shop) in shops.enumerated() {
-            var room = Double.infinity
-            for (other, point) in points.enumerated() where other != index {
-                let dx = point.x - points[index].x
-                let dy = point.y - points[index].y
-                room = min(room, (dx * dx + dy * dy).squareRoot())
+        var counts: [String: Int] = [:]
+        // 写真以上の大きさで置いたピン（小さいピンを隠す側）。
+        var placed: [(id: String, rect: PinRect)] = []
+        for shop in shopsInPriorityOrder {
+            guard let point = points[shop.id] else { continue }
+            let candidates = PinStyle.candidates.filter {
+                $0.size <= largest.size && (!$0.showsCard || largest.showsCard)
             }
-            styles[shop.id] = PinStyle.style(forRoom: room)
+            // 重ならない形が無ければ、小さいピンになる（下の候補の最後が small なので必ず決まる）。
+            let style =
+                candidates.first { candidate in
+                    candidate == .small
+                        || !placed.contains { $0.rect.overlaps(PinRect(point: point, style: candidate)) }
+                } ?? .small
+            if style == .small {
+                // 大きいピンの下に入るなら隠し、その大きいピンの数に足す。
+                let rect = PinRect(point: point, style: .small)
+                if let cover = placed.first(where: { $0.rect.overlaps(rect) }) {
+                    styles[shop.id] = .hidden
+                    counts[cover.id, default: 0] += 1
+                    continue
+                }
+                styles[shop.id] = .small
+            } else {
+                styles[shop.id] = style
+                placed.append((shop.id, PinRect(point: point, style: style)))
+            }
         }
         // 見せ方が変わったときだけ入れ替え、地図を動かしている間の描き直しを減らす。
         if styles != pinStyles {
             pinStyles = styles
         }
+        if counts != hiddenCounts {
+            hiddenCounts = counts
+        }
     }
 
-    /// ピンの見せ方。見ているお店は、周りが混んでいても見つけやすいよう、写真を少し大きくする。
+    /// ピンの見せ方。決める前（地図の大きさが分かる前）は小さいピンにする。
     func pinStyle(for shop: Shop) -> PinStyle {
-        let style = pinStyles[shop.id] ?? .small
-        if shop.id == selectedShopID, style.size < PinStyle.medium.size {
-            return .medium
+        pinStyles[shop.id] ?? .small
+    }
+
+    /// このピンの下に隠れているお店の数。
+    func hiddenCount(for shop: Shop) -> Int {
+        hiddenCounts[shop.id] ?? 0
+    }
+
+    /// 見ているお店を先頭に、あとは一覧の順。
+    private var shopsInPriorityOrder: [Shop] {
+        let shops = shops
+        guard let selected = selectedShop else { return shops }
+        return [selected] + shops.filter { $0.id != selected.id }
+    }
+
+    /// お店の場所を画面の上の位置（pt・右が x、下が y）にする。地図の回転にも合わせる。
+    /// 経度 1 度の長さは緯度によって縮むので、お店のあたりの緯度で直す（地図はこの範囲ではほぼ縦横同じ縮尺）。
+    private func screenPoints(pointsPerDegree: Double, heading: Double) -> [String: (x: Double, y: Double)] {
+        let shops = shops
+        let longitudeScale = cos((shops.first?.latitude ?? 0) * .pi / 180)
+        let angle = -heading * .pi / 180
+        return Dictionary(
+            uniqueKeysWithValues: shops.map { shop in
+                let east = shop.longitude * longitudeScale * pointsPerDegree
+                let north = shop.latitude * pointsPerDegree
+                let x = east * cos(angle) - north * sin(angle)
+                let up = east * sin(angle) + north * cos(angle)
+                return (shop.id, (x: x, y: -up))
+            })
+    }
+
+    /// 画面の上でピンが占める四角。お店の場所を下の真ん中にして上に伸びる。
+    private struct PinRect {
+        let minX: Double
+        let maxX: Double
+        let minY: Double
+        let maxY: Double
+
+        init(point: (x: Double, y: Double), style: PinStyle) {
+            let size = style.footprint
+            minX = point.x - size.width / 2
+            maxX = point.x + size.width / 2
+            minY = point.y - size.height
+            maxY = point.y
         }
-        return style
+
+        func overlaps(_ other: PinRect) -> Bool {
+            minX < other.maxX && other.minX < maxX && minY < other.maxY && other.minY < maxY
+        }
     }
 
     // MARK: - 条件を変えて探し直す（上のチップ）

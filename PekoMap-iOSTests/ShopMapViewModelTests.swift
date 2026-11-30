@@ -46,55 +46,82 @@ struct ShopMapViewModelTests {
         #expect(viewModel.shops.count == 40)
     }
 
-    @Test func pinStyleFollowsRoomAroundThePin() {
-        #expect(ShopMapViewModel.PinStyle.style(forRoom: 20) == .small)
-        #expect(ShopMapViewModel.PinStyle.style(forRoom: 46) == .medium)
-        #expect(ShopMapViewModel.PinStyle.style(forRoom: 100) == .large)
-        #expect(ShopMapViewModel.PinStyle.style(forRoom: 160) == .card)
-        #expect(ShopMapViewModel.PinStyle.style(forRoom: .infinity) == .card)
+    /// 近くのお店どうしでは、先のお店（見ているお店・一覧の順）が大きくなり、あとのお店は下に隠れて数になる。
+    /// 離れたお店は、それぞれ大きくなる。
+    @Test func nearbyShopYieldsToTheShopBeforeIt() async throws {
+        let shops = [
+            try makeShop(id: "A", latitude: 35.6580, longitude: 139.7016),
+            try makeShop(id: "B", latitude: 35.65802, longitude: 139.7016),
+            try makeShop(id: "C", latitude: 35.6610, longitude: 139.7016),
+        ]
+        let viewModel = try await loadedViewModel(with: shops)
+
+        // 縦約 550m が 900pt に見えている：A と B は約 3pt、C は約 490pt 離れている。
+        viewModel.cameraDidChange(latitudeDelta: 0.005, mapHeight: 900)
+
+        #expect(viewModel.pinStyle(for: shops[0]) == .card)
+        #expect(viewModel.pinStyle(for: shops[1]) == .hidden)
+        #expect(viewModel.hiddenCount(for: shops[0]) == 1)
+        #expect(viewModel.pinStyle(for: shops[2]) == .card)
+        #expect(viewModel.hiddenCount(for: shops[2]) == 0)
     }
 
-    /// 見せ方は画面の真ん中からの距離ではなく、ほかのお店との近さで決まる。近くにお店がある 2 件は小さく、
-    /// 離れた 1 件は大きくなる。拡大すると 2 件も画面の上で離れ、大きくなる。
-    @Test func crowdedPinsStaySmallUntilZoomedIn() async throws {
-        let pair = [
+    /// 見ているお店を替えると、そのお店が優先されて大きくなる。
+    @Test func selectedShopTakesPriority() async throws {
+        let shops = [
+            try makeShop(id: "A", latitude: 35.6580, longitude: 139.7016),
+            try makeShop(id: "B", latitude: 35.65802, longitude: 139.7016),
+        ]
+        let viewModel = try await loadedViewModel(with: shops)
+
+        viewModel.selectedShopID = "B"
+        viewModel.cameraDidChange(latitudeDelta: 0.005, mapHeight: 900)
+
+        #expect(viewModel.pinStyle(for: shops[1]) == .card)
+        #expect(viewModel.pinStyle(for: shops[0]) == .hidden)
+        #expect(viewModel.hiddenCount(for: shops[1]) == 1)
+    }
+
+    /// 拡大して画面の上で離れると、隠れていたお店もそれぞれ大きくなる。
+    @Test func zoomingInSeparatesNearbyShops() async throws {
+        let shops = [
             try makeShop(id: "A", latitude: 35.6580, longitude: 139.7016),
             try makeShop(id: "B", latitude: 35.6582, longitude: 139.7016),
         ]
-        let alone = try makeShop(id: "C", latitude: 35.6680, longitude: 139.7016)
-        let shops = pair + [alone]
-        let searcher = FakeShopSearcher([.success(ShopSearchResult(totalCount: 3, start: 1, shops: shops))])
-        let viewModel = ShopMapViewModel(query: query, searcher: searcher)
-        await viewModel.loadIfNeeded()
-        viewModel.selectedShopID = nil
+        let viewModel = try await loadedViewModel(with: shops)
 
-        // 縦 0.03 度（約 3.3km）が 900pt に見えている：A と B は約 6pt、C は約 300pt 離れている。
-        viewModel.cameraDidChange(latitudeDelta: 0.03, mapHeight: 900)
-        #expect(viewModel.pinStyle(for: pair[0]) == .small)
-        #expect(viewModel.pinStyle(for: pair[1]) == .small)
-        #expect(viewModel.pinStyle(for: alone) == .card)
+        // 縦約 55m が 900pt：A と B は約 360pt 離れ、カードどうしも重ならない。
+        viewModel.cameraDidChange(latitudeDelta: 0.0005, mapHeight: 900)
 
-        // 縦 0.001 度（約 110m）まで拡大：A と B は約 180pt 離れる。
-        viewModel.cameraDidChange(latitudeDelta: 0.001, mapHeight: 900)
-        #expect(viewModel.pinStyle(for: pair[0]) == .card)
-        #expect(viewModel.pinStyle(for: pair[1]) == .card)
+        #expect(viewModel.pinStyle(for: shops[0]) == .card)
+        #expect(viewModel.pinStyle(for: shops[1]) == .card)
+        #expect(viewModel.hiddenCount(for: shops[0]) == 0)
     }
 
-    /// 見ているお店は、周りが混んでいても少し大きくして見つけやすくする。
-    @Test func selectedShopIsAtLeastMedium() async throws {
+    /// 縮小しているときは、1 件が大きくなって混んだ場所を隠さないよう、写真の大きさまでにする。
+    @Test func zoomedOutPinsAreAtMostMedium() async throws {
         let shops = [
             try makeShop(id: "A", latitude: 35.6580, longitude: 139.7016),
-            try makeShop(id: "B", latitude: 35.6581, longitude: 139.7016),
+            try makeShop(id: "B", latitude: 35.6700, longitude: 139.7016),
         ]
-        let searcher = FakeShopSearcher([.success(ShopSearchResult(totalCount: 2, start: 1, shops: shops))])
+        let viewModel = try await loadedViewModel(with: shops)
+
+        // 縦約 5.5km。
+        viewModel.cameraDidChange(latitudeDelta: 0.05, mapHeight: 900)
+
+        #expect(viewModel.pinStyle(for: shops[0]) == .medium)
+        #expect(viewModel.pinStyle(for: shops[1]) == .medium)
+        #expect(ShopMapViewModel.largestStyle(forVisibleHeightMeters: 3_200) == .large)
+        #expect(ShopMapViewModel.largestStyle(forVisibleHeightMeters: 1_000) == .card)
+    }
+
+    private func loadedViewModel(with shops: [Shop]) async throws -> ShopMapViewModel {
+        let searcher = FakeShopSearcher([
+            .success(ShopSearchResult(totalCount: shops.count, start: 1, shops: shops))
+        ])
         let viewModel = ShopMapViewModel(query: query, searcher: searcher)
         await viewModel.loadIfNeeded()
-
-        viewModel.cameraDidChange(latitudeDelta: 0.03, mapHeight: 900)
-
-        #expect(viewModel.selectedShopID == "A")
-        #expect(viewModel.pinStyle(for: shops[0]) == .medium)
-        #expect(viewModel.pinStyle(for: shops[1]) == .small)
+        return viewModel
     }
 
     /// チップで範囲を変えると、新しい範囲で 1 ページ目から読み直し、最初のお店を選び直す。
