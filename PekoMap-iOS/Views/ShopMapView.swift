@@ -384,6 +384,9 @@ struct ShopMapView: View {
         .scrollTargetBehavior(.viewAligned)
         .scrollPosition(id: selectionBinding)
         .scrollIndicators(.hidden)
+        // 横のスクロールは、はみ出した部分（カードの影など）を切り取る。その切り口が、カードの下に横線のように
+        // 見えていた（11/30 るわさん）。切り取らずに描く。
+        .scrollClipDisabled()
         // カードを上に引くと一覧を出す（Figma の A：下のシートを引き上げると一覧）。横のスワイプとぶつからないよう、
         // 縦に大きく動かしたときだけにする。
         .simultaneousGesture(
@@ -546,15 +549,18 @@ private struct ShopMapCard: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(2, reservesSpace: true)
                 // 分からない情報は出さない（「情報なし」は店舗詳細だけに書く、と決めた）。
-                if let lunch = ShopText.lunchPrice(shop.budget.average) {
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text("ランチ")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        Text(lunch)
-                            .font(.headline)
-                    }
+                // 値段が分からないお店でも同じ高さを取っておく。カードの高さがお店ごとに違うと、横のスクロールの高さが
+                // 最初に測ったカードで決まり、値段のあるカードの下が切れたため（11/30 るわさん）。
+                let lunch = ShopText.lunchPrice(shop.budget.average)
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text("ランチ")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Text(lunch ?? "¥0")
+                        .font(.headline)
                 }
+                .opacity(lunch == nil ? 0 : 1)
+                .accessibilityHidden(lunch == nil)
             }
             .padding(.horizontal, 6)
             buttons
