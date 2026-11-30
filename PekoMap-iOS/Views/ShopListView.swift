@@ -1,22 +1,16 @@
 import SwiftUI
 
-/// 検索結果画面。検索条件画面で決めた現在地と半径で検索し、お店を一覧で出す。
+/// 検索結果の一覧。地図の画面の「一覧」から、下のシートで出す（#45）。
+///
+/// お店の読み込みは地図の画面と同じ `ShopListViewModel` を使う。別に読み込むと、地図と一覧で違うお店が
+/// 並んだり、同じ検索を 2 回したりするため。お店を押すと、地図の画面でそのお店のカードを出す。
 struct ShopListView: View {
-    @State private var viewModel: ShopListViewModel
-    @Environment(\.dismiss) private var dismiss
-
-    init(query: ShopSearchQuery) {
-        _viewModel = State(initialValue: ShopListViewModel(query: query))
-    }
+    let viewModel: ShopListViewModel
+    /// お店を押したとき。地図の画面で、そのお店を選んでシートを閉じる。
+    let onSelect: (Shop) -> Void
 
     var body: some View {
         content
-            .navigationTitle("検索結果")
-            // 店舗詳細への移動先（`navigationDestination(for: Shop.self)`）は、検索条件画面の NavigationStack の
-            // 根元で宣言している。押して進んだ先の画面で宣言すると、SwiftUI が「もっと根元の宣言だけを使う」と
-            // 警告し、行を押しても詳細画面に進まなかった（シミュレータで確認）。
-            // 画面が消えたら SwiftUI が自動で止める。止めたことはエラーとして出さない（ViewModel 側で扱う）。
-            .task { await viewModel.loadIfNeeded() }
     }
 
     @ViewBuilder
@@ -24,67 +18,26 @@ struct ShopListView: View {
         switch viewModel.state {
         case .loading:
             ShopListPlaceholder()
-        case .empty:
-            ContentUnavailableView {
-                // 3km（これ以上広げられない）のときは、場所を変える案内なので地図のピンにする。
-                Label(
-                    "近くにお店が見つかりません",
-                    systemImage: viewModel.widerRange == nil ? "mappin.and.ellipse" : "magnifyingglass"
-                )
-            } description: {
-                Text(viewModel.emptyMessage)
-            } actions: {
-                if let wider = viewModel.widerRange {
-                    // 一番やりそうな次の一歩を、選ぶだけで済むようにする（Nielsen Norman Group「Error-Message Guidelines」）。
-                    Button("\(wider.label) で探し直す") {
-                        Task { await viewModel.searchWider() }
-                    }
-                    .buttonStyle(.borderedProminent)
-                    // 範囲や絞り込みを自分で選び直したい人のために、検索条件画面へ戻る道も残す。
-                    Button("条件を変える") { dismiss() }
-                } else {
-                    Button("条件を変える") { dismiss() }
-                        .buttonStyle(.bordered)
-                }
-            }
-        case .failed(let error):
-            ContentUnavailableView {
-                Label(error.title, systemImage: error.systemImage)
-            } description: {
-                Text(error.message)
-            } actions: {
-                if error.isRetryable {
-                    Button("もう一度読み込む") {
-                        Task { await viewModel.retry() }
-                    }
-                    .buttonStyle(.bordered)
-                }
-                #if DEBUG
-                    // 使う人には出さない作る側の言葉なので、開発用のビルドでだけ出す。リポジトリから取って
-                    // そのままビルドすると必ずこの画面になるので、何をすればいいかが分かるようにする。
-                    if error == .missingAPIKey {
-                        Text("開発用：Config/Secrets.xcconfig に HOTPEPPER_API_KEY を入れてください")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                #endif
-            }
-        case .loaded(let shops, let totalCount, let more):
+        case .empty, .failed:
+            // 地図の画面の下に同じ案内が出ているので、一覧では短く出す。
+            ContentUnavailableView("お店がありません", systemImage: "fork.knife")
+        case .loaded(let shops, _, let more):
             List {
-                Section {
-                    ForEach(shops) { shop in
-                        NavigationLink(value: shop) {
-                            ShopRow(shop: shop)
-                        }
+                ForEach(shops) { shop in
+                    Button {
+                        onSelect(shop)
+                    } label: {
+                        ShopRow(shop: shop)
+                            .contentShape(.rect)
                     }
-                    moreFooter(more)
-                    // 一覧の一番下に出す（#7。置き場所の決まりは無く、店を探す邪魔にならない場所にした）。
-                    // 次のページがあるときも出しておき、読み込みに失敗しても表示の義務を満たせるようにする。
-                    HotPepperCreditView()
-                        .listRowSeparator(.hidden)
-                } header: {
-                    Text("\(viewModel.query.range.label) 以内に \(totalCount) 件")
+                    .buttonStyle(.plain)
+                    .accessibilityHint("地図でこのお店を表示します")
                 }
+                moreFooter(more)
+                // 一覧の一番下に出す（#7。置き場所の決まりは無く、店を探す邪魔にならない場所にした）。
+                // 次のページがあるときも出しておき、読み込みに失敗しても表示の義務を満たせるようにする。
+                HotPepperCreditView()
+                    .listRowSeparator(.hidden)
             }
             .listStyle(.plain)
         }
@@ -164,7 +117,7 @@ private struct ShopRow: View {
 }
 
 extension ShopListViewModel.LoadError {
-    fileprivate var title: String {
+    var title: String {
         switch self {
         case .network, .server: "お店を読み込めませんでした"
         case .configuration, .missingAPIKey: "今はお店を検索できません"
@@ -172,7 +125,7 @@ extension ShopListViewModel.LoadError {
     }
 
     /// 「API キー」「IP アドレス」のような作る側の言葉は出さず、使う人ができることだけを書く（#32・Apple HIG「Writing」）。
-    fileprivate var message: String {
+    var message: String {
         switch self {
         case .network: "通信状態のよい場所で、もう一度お試しください。"
         case .configuration, .missingAPIKey: "時間をおいて、もう一度開いてください。"
@@ -180,7 +133,7 @@ extension ShopListViewModel.LoadError {
         }
     }
 
-    fileprivate var systemImage: String {
+    var systemImage: String {
         switch self {
         case .network: "wifi.exclamationmark"
         case .configuration, .missingAPIKey, .server: "exclamationmark.triangle"
@@ -227,11 +180,4 @@ private struct ShopListPlaceholder: View {
         }
         .padding(.vertical, 4)
     }
-}
-
-#Preview {
-    NavigationStack {
-        ShopListView(query: ShopSearchQuery(latitude: 35.658, longitude: 139.7016))
-    }
-    .environment(ShopImageLoader())
 }

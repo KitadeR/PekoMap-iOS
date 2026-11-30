@@ -110,3 +110,48 @@ nonisolated enum ShopFeature: CaseIterable, Hashable, Sendable {
         allCases.filter { $0.group == group }
     }
 }
+
+/// 検索条件の「予算」。API の `budget`（検索用ディナー予算コード）に渡す区切り。
+///
+/// 公式リファレンスで予算コードは 2 つまで。本物の API で 3 つ渡すと、エラーにならず 3 つ目が無視された
+/// （渋谷 1km で B009,B010,B011 の件数が B009＋B010 と同じ 12 件・2026-11-30）。黙って無視されると選んだつもりと
+/// 違う結果になるので、区切りはコード 1〜2 個分にし、選んだ区切りのコードが合わせて 2 つを超えないようにする。
+/// ランチの値段で絞る条件は API に無いので、ここは夜の予算だけ。
+nonisolated enum DinnerBudget: CaseIterable, Hashable, Sendable {
+    case upTo2000
+    case upTo3000
+    case upTo4000
+    case upTo5000
+    case upTo7000
+
+    /// 公式リファレンスの予算マスタのコード（2026-11-30 に予算マスタ API で確かめた）。
+    var codes: [String] {
+        switch self {
+        case .upTo2000: ["B001"]
+        case .upTo3000: ["B002"]
+        case .upTo4000: ["B003"]
+        case .upTo5000: ["B008"]
+        // 5001〜6000円と 6001〜7000円の 2 つで 1 つの区切りにする。
+        case .upTo7000: ["B015", "B016"]
+        }
+    }
+
+    var label: String {
+        switch self {
+        case .upTo2000: "¥1,501〜2,000"
+        case .upTo3000: "¥2,001〜3,000"
+        case .upTo4000: "¥3,001〜4,000"
+        case .upTo5000: "¥4,001〜5,000"
+        case .upTo7000: "¥5,001〜7,000"
+        }
+    }
+
+    /// API に渡せるコードの数の上限（公式リファレンス）。
+    static let maxCodeCount = 2
+
+    /// `current` を選んでいるときに、さらに `self` を選べるか。合わせたコードが上限を超えるなら選べない。
+    func canBeAdded(to current: Set<DinnerBudget>) -> Bool {
+        let codes = current.union([self]).flatMap(\.codes)
+        return codes.count <= Self.maxCodeCount
+    }
+}

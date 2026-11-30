@@ -62,13 +62,18 @@ nonisolated final class FakeShopSearcher: ShopSearching {
 }
 
 /// テスト用の店舗。`Shop` は API の JSON からしか作れないので、最小限の JSON をデコードして作る。
-nonisolated func makeShop(id: String) throws -> Shop {
+nonisolated func makeShop(
+    id: String,
+    latitude: Double = 35.658,
+    longitude: Double = 139.7016,
+    averageBudget: String = ""
+) throws -> Shop {
     let json = """
         {
           "id": "\(id)", "name": "店 \(id)", "logo_image": "", "address": "東京都渋谷区",
-          "lat": 35.658, "lng": 139.7016,
+          "lat": \(latitude), "lng": \(longitude),
           "genre": { "name": "居酒屋", "catch": "" },
-          "budget": { "name": "3001～4000円", "average": "" },
+          "budget": { "name": "3001～4000円", "average": "\(averageBudget)" },
           "catch": "", "access": "渋谷駅から徒歩3分", "mobile_access": "渋谷駅徒歩3分",
           "urls": { "pc": "https://www.hotpepper.jp/str\(id)/" },
           "photo": { "pc": { "l": "" }, "mobile": { "l": "" } },
