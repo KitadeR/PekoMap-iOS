@@ -484,6 +484,9 @@ private struct ShopMapPin: View {
                     .font(.caption2.weight(.semibold))
                     .lineLimit(1)
                     .frame(maxWidth: 110)
+                    // 地図はピンを描き直すとき、前の小さい写真の幅を渡してくることがあり、名前が「…」だけになった。
+                    // 名前は最大 110pt まで、地図が渡す幅に関わらず自分の幅で出す。
+                    .fixedSize(horizontal: true, vertical: false)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3)
                     .glassEffect(.regular, in: .capsule)
