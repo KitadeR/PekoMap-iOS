@@ -369,18 +369,16 @@ private struct ShopMapPin: View {
     let shop: Shop
     let viewModel: ShopMapViewModel
 
-    private var level: ShopMapViewModel.PinLevel { viewModel.pinLevel }
     private var style: ShopMapViewModel.PinStyle { viewModel.pinStyle(for: shop) }
     private var isSelected: Bool { viewModel.selectedShopID == shop.id }
 
     var body: some View {
         // 押したときの処理は地図の選択（Map の selection）に任せるので、ここはボタンにしない。
         Group {
-            switch level {
-            case .small, .photo:
-                photoPin
-            case .card:
+            if style.showsCard {
                 cardPin
+            } else {
+                photoPin
             }
         }
         .scaleEffect(isSelected ? 1.2 : 1, anchor: .bottom)
