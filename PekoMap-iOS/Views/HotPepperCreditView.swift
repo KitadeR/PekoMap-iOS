@@ -5,11 +5,14 @@ import SwiftUI
 /// ご利用案内で、API を使うすべてのアプリに表示する義務がある（#7）。検索結果と店舗詳細の両方から使うので、
 /// 文言とリンク先を 1 か所にまとめる。利用規約でクレジットの改変は禁止されているので、文言は変えない。
 struct HotPepperCreditView: View {
+    /// 寄せる向き。ふだんは真ん中、地図の画面では左下の Apple のロゴとぶつからないよう右に寄せる。
+    var alignment: HorizontalAlignment = .center
+
     /// ご利用案内で指定されたリンク先。
     private static let serviceURL = URL(string: "http://webservice.recruit.co.jp/")
 
     var body: some View {
-        VStack(spacing: 2) {
+        VStack(alignment: alignment, spacing: 2) {
             poweredBy
             // ご利用案内の「画像利用の際は【画像提供：ホットペッパー グルメ】と必ず明記」が、
             // クレジットの画像のことかお店の写真のことか読み切れないので、お店の写真を出すこのアプリでは並べて出す。
@@ -21,8 +24,8 @@ struct HotPepperCreditView: View {
                 .padding(.top, -12)
                 .allowsHitTesting(false)
         }
-        .multilineTextAlignment(.center)
-        .frame(maxWidth: .infinity)
+        .multilineTextAlignment(alignment == .trailing ? .trailing : .center)
+        .frame(maxWidth: .infinity, alignment: Alignment(horizontal: alignment, vertical: .center))
     }
 
     @ViewBuilder

@@ -120,9 +120,9 @@ struct ShopMapView: View {
             mapHeight = height
             updatePinStyles()
         }
-        // Apple のロゴ・「リーガル」は、地図の安全な範囲（safe area）のいちばん下に出る。上は条件の下まで、下は
-        // クレジットのすぐ上（カードとクレジットの間）までを安全な範囲にする。カードの上までにすると、ロゴがカードの上の
-        // 地図に出て邪魔になったため（11/30 るわさん）。
+        // Apple のロゴ・「リーガル」は、地図の安全な範囲（safe area）のいちばん下に出る。お店が出ているときは、下は
+        // 画面の安全な範囲のまま（ロゴは左下のすみ、クレジットの 2 行目の横）にする。カードの上までを範囲にすると、
+        // ロゴがカードの上の地図に出て邪魔になったため（11/30 るわさん）。読み込み中・0 件・エラーのときは、その枠の上に出す。
         // safeAreaPadding ではロゴが動かなかった（11/30 シミュレータで確かめた）ので、透明な部品で安全な範囲を狭める。
         // 地図は安全な範囲の外まで自分で広がって描くので、ignoresSafeArea は付けない（付けると、ロゴが端末の
         // ホームインジケーターの上に戻ってしまった）。
@@ -152,11 +152,11 @@ struct ShopMapView: View {
 
     private func moveCameraToSelectedShop() {
         guard let shop = viewModel.selectedShop else { return }
-        // 縮尺は今のまま、真ん中だけをお店に合わせる。地図はクレジットの上までを「見えている範囲」として真ん中に
-        // 合わせるので、その上のカードで隠れないよう、カードの高さの半分だけお店を上に寄せる。
+        // 縮尺は今のまま、真ん中だけをお店に合わせる。地図は画面の下までを「見えている範囲」として真ん中に
+        // 合わせるので、カードで隠れないよう、カードの高さの半分だけお店を上に寄せる。
         var center = shop.coordinate
         if mapHeight > 0 {
-            let hiddenByCards = max(attributionAnchorTopY - bottomAreaTopY, 0)
+            let hiddenByCards = max(min(attributionAnchorTopY, mapFrame.height) - bottomAreaTopY, 0)
             center.latitude -= hiddenByCards / 2 * visibleRegion.span.latitudeDelta / mapHeight
         }
         withAnimation(motion) {
@@ -355,20 +355,15 @@ struct ShopMapView: View {
                 .buttonStyle(.glass)
                 .padding(.trailing, 16)
                 cards
-                    // カードとクレジットの間に、地図の Apple のロゴ・「リーガル」が入る分を空ける。
-                    .padding(.bottom, 22)
                 // 地図の画面にもお店の写真と情報を出すので、クレジットを出す（#7・ご利用案内の表示の義務）。
-                HotPepperCreditView()
+                // 2 行目を、地図の Apple のロゴ（左下のすみ）と同じ高さにそろえる。ロゴは端末のホームインジケーターより
+                // 下には出せない（MapKit が端末の余白で置く）ので、クレジットもそれより下げない。
+                // 左下は Apple のロゴの場所なので、クレジットは右に寄せる。
+                HotPepperCreditView(alignment: .trailing)
                     .padding(.horizontal, 16)
-                    .onGeometryChange(for: Double.self) {
-                        $0.frame(in: .named(Self.screenSpace)).minY
-                    } action: {
-                        attributionAnchorTopY = $0
-                    }
             }
-            // クレジットはホームインジケーターの上の余白まで下げ、その分カードも下に寄せて地図を広く見せる
-            // （11/30 るわさん）。ホームインジケーターに重なるほどは下げない（下からのスワイプとぶつかるため）。
-            .padding(.bottom, -20)
+            // お店が出ているときは、ロゴを地図の安全な範囲のいちばん下（左下のすみ）に出す。
+            .onAppear { attributionAnchorTopY = .infinity }
         }
     }
 
