@@ -13,8 +13,6 @@ struct ShopMapView: View {
     @State private var isShowingList = false
     /// 地図の縦の大きさ（pt）。お店どうしが画面の上でどれだけ離れているかを測るのに使う。
     @State private var mapHeight: Double = 0
-    /// 地図の回転（度）。回したときも、画面の上での重なりを正しく測るために持つ。
-    @State private var heading: Double = 0
     @Environment(\.dismiss) private var dismiss
     @Environment(ShopImageLoader.self) private var imageLoader
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -40,8 +38,6 @@ struct ShopMapView: View {
             .task { await viewModel.loadIfNeeded() }
             .onChange(of: viewModel.selectedShopID) { _, _ in
                 moveCameraToSelectedShop()
-                // 見ているお店のピンを優先して大きくするので、選び直したら見せ方も決め直す。
-                withAnimation(motion) { updatePinStyles() }
                 Task { await viewModel.selectionDidChange() }
             }
             .onChange(of: viewModel.shops.count) { _, _ in
@@ -80,7 +76,6 @@ struct ShopMapView: View {
         // 動かしている間も呼ばれる。ピンの大きさを指の動きに合わせてなめらかに変えるため（Rhyme の動きを参考）。
         .onMapCameraChange(frequency: .continuous) { context in
             visibleRegion = context.region
-            heading = context.camera.heading
             withAnimation(motion) { updatePinStyles() }
         }
         .onGeometryChange(for: Double.self) { proxy in
@@ -92,8 +87,7 @@ struct ShopMapView: View {
     }
 
     private func updatePinStyles() {
-        viewModel.cameraDidChange(
-            latitudeDelta: visibleRegion.span.latitudeDelta, mapHeight: mapHeight, heading: heading)
+        viewModel.cameraDidChange(latitudeDelta: visibleRegion.span.latitudeDelta, mapHeight: mapHeight)
     }
 
     /// ピンを押したときに下のカードもそのお店にする。地図の何もないところを押すと地図は選択を外そうとするが、
@@ -389,45 +383,21 @@ private struct ShopMapPin: View {
 
     private var style: ShopMapViewModel.PinStyle { viewModel.pinStyle(for: shop) }
     private var isSelected: Bool { viewModel.selectedShopID == shop.id }
-    private var hiddenCount: Int { viewModel.hiddenCount(for: shop) }
 
     var body: some View {
-        if style.isHidden {
-            // ほかの大きいピンの下に隠れるお店。数は大きいピンに出すので、ここは何も描かない（一覧からは選べる）。
-            Color.clear
-                .frame(width: 0, height: 0)
-                .accessibilityHidden(true)
-        } else {
-            // 押したときの処理は地図の選択（Map の selection）に任せるので、ここはボタンにしない。
-            Group {
-                if style.showsCard {
-                    cardPin
-                } else {
-                    photoPin
-                }
+        // 押したときの処理は地図の選択（Map の selection）に任せるので、ここはボタンにしない。
+        Group {
+            if style.showsCard {
+                cardPin
+            } else {
+                photoPin
             }
-            .scaleEffect(isSelected ? 1.2 : 1, anchor: .bottom)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(hiddenCount > 0 ? "\(shop.name)、ほか \(hiddenCount) 件" : shop.name)
-            .accessibilityHint("このお店のカードを表示します")
-            .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
         }
-    }
-
-    /// 下に隠れているお店の数。隠れたお店があることを伝え、拡大すれば見えると分かるようにする。
-    @ViewBuilder
-    private var countBadge: some View {
-        if hiddenCount > 0 {
-            Text("+\(hiddenCount)")
-                .font(.caption2.weight(.bold))
-                .monospacedDigit()
-                // 地図の上でも読めるよう、文字と背景をシステムの色で反転させる（ダークモードでも同じ見え方になる）。
-                .foregroundStyle(Color(uiColor: .systemBackground))
-                .padding(.horizontal, 6)
-                .padding(.vertical, 2)
-                .background(Color(uiColor: .label), in: .capsule)
-                .offset(x: 8, y: -8)
-        }
+        .scaleEffect(isSelected ? 1.2 : 1, anchor: .bottom)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(shop.name)
+        .accessibilityHint("このお店のカードを表示します")
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     }
 
     private var photoPin: some View {
@@ -461,7 +431,6 @@ private struct ShopMapPin: View {
         .frame(width: 124, alignment: .leading)
         .padding(8)
         .glassEffect(.regular, in: .rect(cornerRadius: 18))
-        .overlay(alignment: .topTrailing) { countBadge }
     }
 
     private func photo(size: Double) -> some View {
@@ -470,7 +439,6 @@ private struct ShopMapPin: View {
             // 角を大きく丸めた四角にする（Rhyme の形）。丸だと料理の写真の端が切れすぎるため。
             .clipShape(.rect(cornerRadius: size * 0.3))
             .shadow(color: .black.opacity(0.25), radius: 4, y: 2)
-            .overlay(alignment: .topTrailing) { countBadge }
     }
 }
 
