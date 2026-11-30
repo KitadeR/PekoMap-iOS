@@ -11,6 +11,8 @@ struct ShopMapView: View {
     /// 今見えている地図の範囲。カードを替えたときに、縮尺を変えずに真ん中だけ動かすために持つ。
     @State private var visibleRegion: MKCoordinateRegion
     @State private var isShowingList = false
+    /// 地図の縦の大きさ（pt）。お店どうしが画面の上でどれだけ離れているかを測るのに使う。
+    @State private var mapHeight: Double = 0
     @Environment(\.dismiss) private var dismiss
     @Environment(ShopImageLoader.self) private var imageLoader
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -39,8 +41,8 @@ struct ShopMapView: View {
                 Task { await viewModel.selectionDidChange() }
             }
             .onChange(of: viewModel.shops.count) { _, _ in
-                // 読み込み直したときにも、真ん中に近い順を決め直す（地図を動かさなくてもピンの大きさが決まるように）。
-                viewModel.cameraDidChange(center: visibleRegion.center, latitudeDelta: visibleRegion.span.latitudeDelta)
+                // 読み込み直したときにも、ピンの見せ方を決め直す（地図を動かさなくてもピンの大きさが決まるように）。
+                updatePinStyles()
             }
     }
 
@@ -69,13 +71,18 @@ struct ShopMapView: View {
         // 動かしている間も呼ばれる。ピンの大きさを指の動きに合わせてなめらかに変えるため（Rhyme の動きを参考）。
         .onMapCameraChange(frequency: .continuous) { context in
             visibleRegion = context.region
-            withAnimation(motion) {
-                viewModel.cameraDidChange(
-                    center: context.region.center,
-                    latitudeDelta: context.region.span.latitudeDelta
-                )
-            }
+            withAnimation(motion) { updatePinStyles() }
         }
+        .onGeometryChange(for: Double.self) { proxy in
+            proxy.size.height
+        } action: { height in
+            mapHeight = height
+            updatePinStyles()
+        }
+    }
+
+    private func updatePinStyles() {
+        viewModel.cameraDidChange(latitudeDelta: visibleRegion.span.latitudeDelta, mapHeight: mapHeight)
     }
 
     /// ピンを押したときに下のカードもそのお店にする。地図の何もないところを押すと地図は選択を外そうとするが、

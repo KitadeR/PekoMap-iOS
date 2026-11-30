@@ -1,4 +1,3 @@
-import CoreLocation
 import Foundation
 import Observation
 
@@ -7,60 +6,45 @@ import Observation
 /// 地図や SwiftUI に頼らない計算だけを置き、単体テストで確かめられるようにする。
 @Observable
 final class ShopMapViewModel {
-    /// 地図の拡大の度合いによるピンの見せ方。Figma「📌 地図の画面（まとめ）」の P4 で決めた 3 段階。
-    enum PinLevel: Equatable {
-        /// 縮小しているとき。小さな写真だけを並べ、全体のどこにお店があるかを見せる。
-        case small
-        /// 中くらい。地図の真ん中のすぐ近くにあるお店だけを大きくし、名前も出す。
-        case photo
-        /// 拡大しているとき。真ん中のすぐ近くにある 1 件だけを、写真・店名・ランチの値段・ジャンルの小さなカードにする。
-        case card
-
-        /// 画面に見えている地図の縦の長さ（m）から段階を決める。切り替える長さは仮の値で、実機で触って直す
-        /// （11/30 るわさん「実際に作ってみないと難しい」）。1km で探したときの最初の地図は縦が約 3.2km
-        /// 見えるので、そこで写真のピンになるようにした。カードは大きいので、渋谷駅前のようにお店が多い場所では
-        /// 縦 600m でも重なりすぎた（11/30 るわさんの画面録画）。縦 300m くらいまで拡大してから出す。
-        static func level(forVisibleHeightMeters meters: Double) -> PinLevel {
-            if meters >= smallThresholdMeters { return .small }
-            if meters >= cardThresholdMeters { return .photo }
-            return .card
-        }
-
-        static let smallThresholdMeters: Double = 5_000
-        static let cardThresholdMeters: Double = 300
-    }
-
-    /// ピンの写真の大きさ（pt）と、名前を出すか・カードの形にするか。
+    /// ピンの見せ方。写真の大きさ（pt）と、名前を出すか・カードの形にするか。
+    ///
+    /// Figma「📌 地図の画面（まとめ）」の P4 で、Rhyme の地図を参考に決めた。Rhyme は画面の真ん中に近いかではなく、
+    /// ピンのまわりに空きがあるかで見せ方を変えている（周りにほかのピンが近いと小さな丸のまま、離れていると写真や
+    /// カードになる。11/30 にるわさんの画面録画で確かめた）。拡大するとお店どうしが画面の上で離れるので、
+    /// 結果として「近づくほど大きくなる」動きになる。
     struct PinStyle: Equatable {
         var size: Double
         var showsName: Bool = false
         var showsCard: Bool = false
 
-        static let small = PinStyle(size: 30)
+        static let small = PinStyle(size: 28)
         static let medium = PinStyle(size: 40)
         static let large = PinStyle(size: 56, showsName: true)
         static let card = PinStyle(size: 56, showsName: true, showsCard: true)
+
+        /// いちばん近いほかのお店までの画面の上の距離（pt）から決める。それぞれの形が隣のピンに重ならない
+        /// くらいの空き（カードは幅約 140pt・名前は幅約 120pt）を目安にした。
+        static func style(forRoom points: Double) -> PinStyle {
+            if points >= cardRoom { return .card }
+            if points >= largeRoom { return .large }
+            if points >= mediumRoom { return .medium }
+            return .small
+        }
+
+        static let cardRoom: Double = 160
+        static let largeRoom: Double = 100
+        static let mediumRoom: Double = 46
     }
 
     /// 読み込んだお店のうち、見ているお店より後ろがこの件数以下になったら次のページを読む。
     /// 1 回の読み込みは 20 件なので、10 件目あたりを見たときに読み始めることになり、最後のカードまで
     /// スワイプしても待たずに済む（11/30 るわさん「10 枚目見た時に 21 枚目から 20 枚分を読み込む」）。
     static let prefetchDistance = 10
-    /// 大きくするのは、真ん中からこの距離（見えている縦の長さに対する割合）より近いお店だけ。順位だけで決めると、
-    /// お店が多い場所では少し拡大しただけで近くのピンが全部大きくなって重なった（11/30 るわさんの画面録画）。
-    static let largeDistanceRatio = 0.08
-    static let mediumDistanceRatio = 0.15
-    /// 少し大きくするのは、真ん中に近い順でこの件数まで。大きいピンが並ぶと、また重なって見にくくなるため。
-    static let mediumPinCount = 3
-
     let list: ShopListViewModel
     /// 下のカードで見ているお店。カードのスワイプとピンを押したときの両方で変わる。
     var selectedShopID: String?
-    private(set) var pinLevel: PinLevel = .photo
-    /// 地図の真ん中に近い順の順位（0 が一番近い）。ピンの大きさに使う。
-    private(set) var centerRanks: [String: Int] = [:]
-    /// 地図の真ん中からの距離を、見えている縦の長さに対する割合にしたもの。ピンの大きさに使う。
-    private(set) var centerDistanceRatios: [String: Double] = [:]
+    /// お店ごとのピンの見せ方。地図が動くたびに決め直す。
+    private(set) var pinStyles: [String: PinStyle] = [:]
 
     init(list: ShopListViewModel) {
         self.list = list
@@ -108,40 +92,43 @@ final class ShopMapViewModel {
         }
     }
 
-    /// 地図が動いたときに呼ぶ。ピンの段階と、真ん中に近い順を決め直す。
-    func cameraDidChange(center: CLLocationCoordinate2D, latitudeDelta: Double) {
-        // 緯度 1 度はおよそ 111km。縦に見えている長さで段階を決める。
-        let level = PinLevel.level(forVisibleHeightMeters: latitudeDelta * 111_000)
-        if level != pinLevel {
-            pinLevel = level
+    /// 地図が動いたときに呼ぶ。お店ごとに、画面の上でいちばん近いほかのお店までの距離を測り、ピンの見せ方を決め直す。
+    /// - Parameters:
+    ///   - latitudeDelta: 地図に見えている縦の範囲（緯度の度）
+    ///   - mapHeight: 地図の縦の大きさ（pt）
+    func cameraDidChange(latitudeDelta: Double, mapHeight: Double) {
+        guard latitudeDelta > 0, mapHeight > 0 else { return }
+        let pointsPerDegree = mapHeight / latitudeDelta
+        let shops = shops
+        // 経度 1 度の長さは緯度によって縮むので、お店のあたりの緯度で直す（地図はこの範囲ではほぼ縦横同じ縮尺）。
+        let longitudeScale = cos((shops.first?.latitude ?? 0) * .pi / 180)
+        let points = shops.map {
+            (x: $0.longitude * longitudeScale * pointsPerDegree, y: $0.latitude * pointsPerDegree)
         }
-        let distances = Dictionary(
-            uniqueKeysWithValues: shops.map { ($0.id, Self.squaredDistance(from: center, to: $0).squareRoot()) })
-        let ranked = shops.sorted { (distances[$0.id] ?? 0) < (distances[$1.id] ?? 0) }
-        let ranks = Dictionary(uniqueKeysWithValues: ranked.enumerated().map { ($0.element.id, $0.offset) })
-        if ranks != centerRanks {
-            centerRanks = ranks
+        var styles: [String: PinStyle] = [:]
+        // お店は 1 ページ 20 件ずつ増え、多くても数百件なので、全部の組み合わせを比べても間に合う。
+        for (index, shop) in shops.enumerated() {
+            var room = Double.infinity
+            for (other, point) in points.enumerated() where other != index {
+                let dx = point.x - points[index].x
+                let dy = point.y - points[index].y
+                room = min(room, (dx * dx + dy * dy).squareRoot())
+            }
+            styles[shop.id] = PinStyle.style(forRoom: room)
         }
-        // 割合は細かく変わり続けるので、ピンの形が変わるかどうかに関わる 2 桁までに丸めて、描き直しを減らす。
-        let ratios = distances.mapValues { latitudeDelta > 0 ? ($0 / latitudeDelta * 100).rounded() / 100 : 1 }
-        if ratios != centerDistanceRatios {
-            centerDistanceRatios = ratios
+        // 見せ方が変わったときだけ入れ替え、地図を動かしている間の描き直しを減らす。
+        if styles != pinStyles {
+            pinStyles = styles
         }
     }
 
-    /// ピンの見せ方。大きくするのは真ん中のすぐ近くの 1 件だけ、少し大きくするのは次の 2 件までにして、
-    /// お店が多い場所でもピンが重なりすぎないようにする。
+    /// ピンの見せ方。見ているお店は、周りが混んでいても見つけやすいよう、写真を少し大きくする。
     func pinStyle(for shop: Shop) -> PinStyle {
-        guard pinLevel != .small else { return .small }
-        let rank = centerRanks[shop.id] ?? Int.max
-        let ratio = centerDistanceRatios[shop.id] ?? 1
-        if rank == 0, ratio < Self.largeDistanceRatio {
-            return pinLevel == .card ? .card : .large
-        }
-        if rank < Self.mediumPinCount, ratio < Self.mediumDistanceRatio {
+        let style = pinStyles[shop.id] ?? .small
+        if shop.id == selectedShopID, style.size < PinStyle.medium.size {
             return .medium
         }
-        return .small
+        return style
     }
 
     // MARK: - 条件を変えて探し直す（上のチップ）
@@ -186,12 +173,5 @@ final class ShopMapViewModel {
         if selectedShop == nil {
             selectedShopID = shops.first?.id
         }
-    }
-
-    /// 2 点の近さ（度の単位の距離の 2 乗）。近くを比べるだけなので、緯度による経度の縮みだけを直した平面で計算する。
-    private static func squaredDistance(from center: CLLocationCoordinate2D, to shop: Shop) -> Double {
-        let latitude = shop.latitude - center.latitude
-        let longitude = (shop.longitude - center.longitude) * cos(center.latitude * .pi / 180)
-        return latitude * latitude + longitude * longitude
     }
 }
