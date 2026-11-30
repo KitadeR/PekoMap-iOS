@@ -13,6 +13,13 @@ struct ShopMapView: View {
     @State private var isShowingList = false
     /// 地図の縦の大きさ（pt）。お店どうしが画面の上でどれだけ離れているかを測るのに使う。
     @State private var mapHeight: Double = 0
+    /// 地図・上の部品・下の部品・クレジットの、画面の上での位置（pt）。地図の安全な範囲（Apple のロゴの置き場所と
+    /// 真ん中）と、カードで隠れない真ん中を決めるのに使う。どれも下の名前の座標で測る。
+    @State private var mapFrame: CGRect = .zero
+    @State private var topBarBottomY: Double = 0
+    @State private var bottomAreaTopY: Double = 0
+    @State private var attributionAnchorTopY: Double = 0
+    private static let screenSpace = "ShopMapView.screen"
     @Environment(\.dismiss) private var dismiss
     @Environment(ShopImageLoader.self) private var imageLoader
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -26,26 +33,53 @@ struct ShopMapView: View {
     }
 
     var body: some View {
-        map
-            // overlay ではなく safeAreaInset で重ねる。地図が Apple のロゴ・「リーガル」を上下の部品の外に出し、
-            // 隠さずに済むため（MapKit の帰属表示は消したり隠したりできない）。
-            .safeAreaInset(edge: .top) { topBar }
-            .safeAreaInset(edge: .bottom) { bottomArea }
-            // 地図を画面いっぱいに出し、戻るボタンは自分で置く（Figma で決めた B1）。
-            .toolbar(.hidden, for: .navigationBar)
-            .sheet(isPresented: $isShowingList) { listSheet }
-            // 画面が消えたら SwiftUI が自動で止める。止めたことはエラーとして出さない（ViewModel 側で扱う）。
-            .task { await viewModel.loadIfNeeded() }
-            .onChange(of: viewModel.selectedShopID) { _, _ in
-                moveCameraToSelectedShop()
-                // 近い 2 軒では見ているお店のピンを優先して大きくするので、選び直したら見せ方も決め直す。
-                withAnimation(motion) { updatePinStyles() }
-                Task { await viewModel.selectionDidChange() }
+        // 地図を下に敷き、上の条件と下のカードをその上に重ねる。地図の中に部品を入れる（safeAreaInset）と、部品の
+        // 位置を測って地図の範囲を変えるたびに部品の位置も動き、測り直しが止まらなくなった（CPU 100%）。
+        // 重ねる形なら部品の位置は地図に左右されないので、測った位置から地図の範囲を一度で決められる。
+        ZStack {
+            map
+            VStack(spacing: 0) {
+                topBar
+                    .onGeometryChange(for: Double.self) {
+                        $0.frame(in: .named(Self.screenSpace)).maxY
+                    } action: {
+                        topBarBottomY = $0
+                    }
+                Spacer(minLength: 0)
+                bottomArea
+                    .onGeometryChange(for: Double.self) {
+                        $0.frame(in: .named(Self.screenSpace)).minY
+                    } action: {
+                        bottomAreaTopY = $0
+                    }
             }
-            .onChange(of: viewModel.shops.count) { _, _ in
-                // 読み込み直したときにも、ピンの見せ方を決め直す（地図を動かさなくてもピンの大きさが決まるように）。
-                updatePinStyles()
-            }
+        }
+        // 画面の安全な範囲の大きさを測る。地図そのものを測ると、地図の範囲を変えるたびに地図の大きさも
+        // 変わって測り直しが止まらなかったので、地図に左右されない透明な背景で測る。
+        .background {
+            Color.clear
+                .onGeometryChange(for: CGRect.self) {
+                    $0.frame(in: .named(Self.screenSpace))
+                } action: {
+                    mapFrame = $0
+                }
+        }
+        .coordinateSpace(.named(Self.screenSpace))
+        // 地図を画面いっぱいに出し、戻るボタンは自分で置く（Figma で決めた B1）。
+        .toolbar(.hidden, for: .navigationBar)
+        .sheet(isPresented: $isShowingList) { listSheet }
+        // 画面が消えたら SwiftUI が自動で止める。止めたことはエラーとして出さない（ViewModel 側で扱う）。
+        .task { await viewModel.loadIfNeeded() }
+        .onChange(of: viewModel.selectedShopID) { _, _ in
+            moveCameraToSelectedShop()
+            // 近い 2 軒では見ているお店のピンを優先して大きくするので、選び直したら見せ方も決め直す。
+            withAnimation(motion) { updatePinStyles() }
+            Task { await viewModel.selectionDidChange() }
+        }
+        .onChange(of: viewModel.shops.count) { _, _ in
+            // 読み込み直したときにも、ピンの見せ方を決め直す（地図を動かさなくてもピンの大きさが決まるように）。
+            updatePinStyles()
+        }
     }
 
     // MARK: - 地図とピン
@@ -86,6 +120,18 @@ struct ShopMapView: View {
             mapHeight = height
             updatePinStyles()
         }
+        // Apple のロゴ・「リーガル」は、地図の安全な範囲（safe area）のいちばん下に出る。上は条件の下まで、下は
+        // クレジットのすぐ上（カードとクレジットの間）までを安全な範囲にする。カードの上までにすると、ロゴがカードの上の
+        // 地図に出て邪魔になったため（11/30 るわさん）。
+        // safeAreaPadding ではロゴが動かなかった（11/30 シミュレータで確かめた）ので、透明な部品で安全な範囲を狭める。
+        // 地図は安全な範囲の外まで自分で広がって描くので、ignoresSafeArea は付けない（付けると、ロゴが端末の
+        // ホームインジケーターの上に戻ってしまった）。
+        .safeAreaInset(edge: .top, spacing: 0) {
+            Color.clear.frame(height: max(topBarBottomY, 0)).allowsHitTesting(false)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            Color.clear.frame(height: max(mapFrame.height - attributionAnchorTopY, 0)).allowsHitTesting(false)
+        }
     }
 
     private func updatePinStyles() {
@@ -106,10 +152,15 @@ struct ShopMapView: View {
 
     private func moveCameraToSelectedShop() {
         guard let shop = viewModel.selectedShop else { return }
-        // 縮尺は今のまま、真ん中だけをお店に合わせる。上下の部品は safeAreaInset で置いているので、地図は
-        // その間の見えている部分の真ん中に合わせてくれる（ずらす計算をしなくてよい）。
+        // 縮尺は今のまま、真ん中だけをお店に合わせる。地図はクレジットの上までを「見えている範囲」として真ん中に
+        // 合わせるので、その上のカードで隠れないよう、カードの高さの半分だけお店を上に寄せる。
+        var center = shop.coordinate
+        if mapHeight > 0 {
+            let hiddenByCards = max(attributionAnchorTopY - bottomAreaTopY, 0)
+            center.latitude -= hiddenByCards / 2 * visibleRegion.span.latitudeDelta / mapHeight
+        }
         withAnimation(motion) {
-            position = .region(MKCoordinateRegion(center: shop.coordinate, span: visibleRegion.span))
+            position = .region(MKCoordinateRegion(center: center, span: visibleRegion.span))
         }
     }
 
@@ -276,10 +327,21 @@ struct ShopMapView: View {
             ShopMapCardPlaceholder()
                 .padding(.horizontal, 36)
                 .padding(.bottom, 8)
+                // クレジットが無い間は、この枠のすぐ上に Apple のロゴを出す。
+                .onGeometryChange(for: Double.self) {
+                    $0.frame(in: .named(Self.screenSpace)).minY
+                } action: {
+                    attributionAnchorTopY = $0
+                }
         case .empty, .failed:
             ShopSearchMessagePanel(viewModel: viewModel) { dismiss() }
                 .padding(.horizontal, 16)
                 .padding(.bottom, 8)
+                .onGeometryChange(for: Double.self) {
+                    $0.frame(in: .named(Self.screenSpace)).minY
+                } action: {
+                    attributionAnchorTopY = $0
+                }
         case .loaded:
             VStack(alignment: .trailing, spacing: 10) {
                 Button {
@@ -293,9 +355,16 @@ struct ShopMapView: View {
                 .buttonStyle(.glass)
                 .padding(.trailing, 16)
                 cards
+                    // カードとクレジットの間に、地図の Apple のロゴ・「リーガル」が入る分を空ける。
+                    .padding(.bottom, 22)
                 // 地図の画面にもお店の写真と情報を出すので、クレジットを出す（#7・ご利用案内の表示の義務）。
                 HotPepperCreditView()
                     .padding(.horizontal, 16)
+                    .onGeometryChange(for: Double.self) {
+                        $0.frame(in: .named(Self.screenSpace)).minY
+                    } action: {
+                        attributionAnchorTopY = $0
+                    }
             }
             // クレジットはホームインジケーターの上の余白まで下げ、その分カードも下に寄せて地図を広く見せる
             // （11/30 るわさん）。ホームインジケーターに重なるほどは下げない（下からのスワイプとぶつかるため）。
