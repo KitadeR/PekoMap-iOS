@@ -88,9 +88,9 @@ struct ShopMapViewModelTests {
 
         viewModel.cameraDidChange(latitudeDelta: 0.03, mapHeight: 900)
 
-        // A は B を無視して、C までの約 300pt の空きで決まる。B は A に近いので小さいまま。
+        // A は B を無視して、C までの約 300pt の空きで決まる。B は A のカードの下に入るので描かない。
         #expect(viewModel.pinStyle(for: pair[0]) == .card)
-        #expect(viewModel.pinStyle(for: pair[1]) == .small)
+        #expect(viewModel.pinStyle(for: pair[1]) == .hidden)
     }
 
     /// 同じ建物（同じ緯度経度）に 2 軒と、すぐ隣に 1 軒の 3 軒でも、一覧の順で前のお店が大きくなる
@@ -108,8 +108,8 @@ struct ShopMapViewModelTests {
         viewModel.cameraDidChange(latitudeDelta: 0.001, mapHeight: 900)
 
         #expect(viewModel.pinStyle(for: group[0]) == .card)
-        #expect(viewModel.pinStyle(for: group[1]) == .small)
-        #expect(viewModel.pinStyle(for: group[2]) == .small)
+        #expect(viewModel.pinStyle(for: group[1]) == .hidden)
+        #expect(viewModel.pinStyle(for: group[2]) == .hidden)
     }
 
     /// 近い 2 軒では、見ているお店が優先して大きくなる。
@@ -124,7 +124,7 @@ struct ShopMapViewModelTests {
         viewModel.cameraDidChange(latitudeDelta: 0.03, mapHeight: 900)
 
         #expect(viewModel.pinStyle(for: pair[1]) == .card)
-        #expect(viewModel.pinStyle(for: pair[0]) == .small)
+        #expect(viewModel.pinStyle(for: pair[0]) == .hidden)
     }
 
     /// 見ているお店は、周りが混んでいても少し大きくして見つけやすくする。

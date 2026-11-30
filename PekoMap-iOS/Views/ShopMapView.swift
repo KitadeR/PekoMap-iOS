@@ -387,19 +387,26 @@ private struct ShopMapPin: View {
     private var isSelected: Bool { viewModel.selectedShopID == shop.id }
 
     var body: some View {
-        // 押したときの処理は地図の選択（Map の selection）に任せるので、ここはボタンにしない。
-        Group {
-            if style.showsCard {
-                cardPin
-            } else {
-                photoPin
+        if style.isHidden {
+            // 大きいピンに場所を譲り、その下に入るお店。重なって大きいピンの上に出ないよう、何も描かない（一覧からは選べる）。
+            Color.clear
+                .frame(width: 0, height: 0)
+                .accessibilityHidden(true)
+        } else {
+            // 押したときの処理は地図の選択（Map の selection）に任せるので、ここはボタンにしない。
+            Group {
+                if style.showsCard {
+                    cardPin
+                } else {
+                    photoPin
+                }
             }
+            .scaleEffect(isSelected ? 1.2 : 1, anchor: .bottom)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(shop.name)
+            .accessibilityHint("このお店のカードを表示します")
+            .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
         }
-        .scaleEffect(isSelected ? 1.2 : 1, anchor: .bottom)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(shop.name)
-        .accessibilityHint("このお店のカードを表示します")
-        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     }
 
     private var photoPin: some View {

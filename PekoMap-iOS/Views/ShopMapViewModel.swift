@@ -16,7 +16,10 @@ final class ShopMapViewModel {
         var size: Double
         var showsName: Bool = false
         var showsCard: Bool = false
+        var isHidden: Bool = false
 
+        /// 大きいピンに場所を譲り、その下に隠れるお店。
+        static let hidden = PinStyle(size: 0, isHidden: true)
         static let small = PinStyle(size: 28)
         static let medium = PinStyle(size: 40)
         static let large = PinStyle(size: 56, showsName: true)
@@ -112,16 +115,34 @@ final class ShopMapViewModel {
         let points = shops.map {
             (x: $0.longitude * longitudeScale * pointsPerDegree, y: $0.latitude * pointsPerDegree)
         }
-        var styles: [String: PinStyle] = [:]
         // お店は 1 ページ 20 件ずつ増え、多くても数百件なので、全部の組み合わせを比べても間に合う。
-        for (index, shop) in shops.enumerated() {
-            var neighbors: [(distance: Double, isBefore: Bool)] = []
-            for other in shops.indices where other != index {
+        let neighbors = shops.indices.map { index in
+            shops.indices.filter { $0 != index }.map { other in
                 let dx = points[other].x - points[index].x
                 let dy = points[other].y - points[index].y
-                neighbors.append(((dx * dx + dy * dy).squareRoot(), priority(of: other) < priority(of: index)))
+                return (
+                    other: other, distance: (dx * dx + dy * dy).squareRoot(),
+                    isBefore: priority(of: other) < priority(of: index)
+                )
             }
-            styles[shop.id] = Self.style(neighbors: neighbors)
+        }
+        var found = neighbors.map { list in Self.style(neighbors: list.map { ($0.distance, $0.isBefore) }) }
+        // 場所を譲った小さいピンは、大きいピンの下に入る。どちらを手前に描くかは MapKit が決め、SwiftUI の Map からは
+        // 選べないので、譲った側が大きいピンの上に重なることがあった（11/30 るわさん）。大きいピンが手前に見えるよう、
+        // その下に入るピンは描かない（拡大して離れれば、また出てくる）。
+        let original = found
+        for index in shops.indices where original[index] == .small {
+            let isUnderBiggerPin = neighbors[index].contains { neighbor in
+                neighbor.isBefore && original[neighbor.other] != .small
+                    && neighbor.distance < PinStyle.room(for: original[neighbor.other])
+            }
+            if isUnderBiggerPin {
+                found[index] = .hidden
+            }
+        }
+        var styles: [String: PinStyle] = [:]
+        for (index, shop) in shops.enumerated() {
+            styles[shop.id] = found[index]
         }
         // 見せ方が変わったときだけ入れ替え、地図を動かしている間の描き直しを減らす。
         if styles != pinStyles {
@@ -134,7 +155,7 @@ final class ShopMapViewModel {
     /// 基本は、いちばん近いお店までの空きで決める（`PinStyle.style(forRoom:)`）。ただし、近くにほかのお店が 1〜2 軒しか
     /// ないときは、どれも小さいままにならないよう、優先する方（見ているお店、なければ一覧の順＝おすすめ順で前）に
     /// 場所を譲る（11/30 るわさん：拡大しても、もう 1 軒が近くにあると大きくならなかった。同じ建物のお店は緯度経度が
-    /// まったく同じなので、見た目は 2 軒でも 3 軒重なっていることがある）。譲った側は小さいままで、大きいピンの下に入る。
+    /// まったく同じなので、見た目は 2 軒でも 3 軒重なっていることがある）。譲った側は大きいピンの下に入り、描かない。
     /// 3 軒以上が近くにあるとき（駅前など）は譲らず、今までどおり小さいままにして、1 件だけが大きく隠すのを防ぐ。
     static func style(neighbors: [(distance: Double, isBefore: Bool)]) -> PinStyle {
         for candidate in [PinStyle.card, .large, .medium] {
@@ -157,7 +178,8 @@ final class ShopMapViewModel {
         shops[index].id == selectedShopID ? -1 : index
     }
 
-    /// ピンの見せ方。見ているお店は、周りが混んでいても見つけやすいよう、写真を少し大きくする。
+    /// ピンの見せ方。見ているお店は、周りが混んでいても見つけやすいよう、写真を少し大きくする
+    /// （見ているお店はいちばん優先されるので、隠れることはない）。
     func pinStyle(for shop: Shop) -> PinStyle {
         let style = pinStyles[shop.id] ?? .small
         if shop.id == selectedShopID, style.size < PinStyle.medium.size {
