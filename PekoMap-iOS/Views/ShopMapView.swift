@@ -3,8 +3,8 @@ import SwiftUI
 
 /// 地図の画面（検索結果）。お店の写真のピンを地図に出し、下のカードで 1 件ずつ見る（#45）。
 ///
-/// 画面の形は Figma「PekoMap 画面の作り直し（M3）」の「📌 地図の画面（まとめ）」で決めた。地図を主役にし、
-/// 店名・アクセス・写真（課題の検索結果画面で必ず出す項目）は下のカードと一覧に出す。
+/// 近くのどこにお店があるかを一目で分かるよう、地図を主役にする。店名・アクセス・写真（課題の検索結果画面で
+/// 必ず出す項目）は、下のカードと一覧に出す。
 struct ShopMapView: View {
     @State private var viewModel: ShopMapViewModel
     @State private var position: MapCameraPosition
@@ -65,7 +65,7 @@ struct ShopMapView: View {
                 }
         }
         .coordinateSpace(.named(Self.screenSpace))
-        // 地図を画面いっぱいに出し、戻るボタンは自分で置く（Figma で決めた B1）。
+        // 地図を画面いっぱいに出すため、ナビゲーションバーは隠し、戻るボタンは自分で置く。
         .toolbar(.hidden, for: .navigationBar)
         .sheet(isPresented: $isShowingList) { listSheet }
         // 画面が消えたら SwiftUI が自動で止める。止めたことはエラーとして出さない（ViewModel 側で扱う）。
@@ -88,7 +88,7 @@ struct ShopMapView: View {
         // 地図の選択（selection）につなぐ。選んだピンは MapKit が一番手前に描くので、重なっていても隠れない
         // （ForEach の順番では手前・奥が決まらなかった）。
         // 傾けて 3D にすると、ピンの重なりの判定（画面の上の距離）とずれ、地図も読みにくくなるので、傾ける操作は
-        // 入れない（11/30 るわさん）。移動・拡大縮小・回転だけにする。
+        // 入れない。移動・拡大縮小・回転だけにする。
         Map(position: $position, interactionModes: [.pan, .zoom, .rotate], selection: mapSelection) {
             UserAnnotation()
             ForEach(viewModel.shops) { shop in
@@ -106,10 +106,10 @@ struct ShopMapView: View {
             }
         }
         .mapControls {}
-        // 地図にもとからあるお店や施設の印は、お店のピンとまぎらわしく邪魔になるので出さない（11/30 るわさん）。
+        // 地図にもとからあるお店や施設の印は、お店のピンとまぎらわしいので出さない。
         // 駅などの場所の手がかりは、地図の文字（地名・駅名）で分かる。
         .mapStyle(.standard(pointsOfInterest: .excludingAll))
-        // 動かしている間も呼ばれる。ピンの大きさを指の動きに合わせてなめらかに変えるため（Rhyme の動きを参考）。
+        // 動かしている間も呼ばれる。ピンの大きさを指の動きに合わせてなめらかに変えるため。
         .onMapCameraChange(frequency: .continuous) { context in
             visibleRegion = context.region
             withAnimation(motion) { updatePinStyles() }
@@ -122,8 +122,8 @@ struct ShopMapView: View {
         }
         // Apple のロゴ・「リーガル」は、地図の安全な範囲（safe area）のいちばん下に出る。お店が出ているときは、下は
         // 画面の安全な範囲のまま（ロゴは左下のすみ、クレジットの 2 行目の横）にする。カードの上までを範囲にすると、
-        // ロゴがカードの上の地図に出て邪魔になったため（11/30 るわさん）。読み込み中・0 件・エラーのときは、その枠の上に出す。
-        // safeAreaPadding ではロゴが動かなかった（11/30 シミュレータで確かめた）ので、透明な部品で安全な範囲を狭める。
+        // ロゴがカードの上の地図に出て、お店のピンを見る邪魔になるため。読み込み中・0 件・エラーのときは、その枠の上に出す。
+        // safeAreaPadding ではロゴの位置が変わらなかったので、透明な部品で安全な範囲を狭める。
         // 地図は安全な範囲の外まで自分で広がって描くので、ignoresSafeArea は付けない（付けると、ロゴが端末の
         // ホームインジケーターの上に戻ってしまった）。
         .safeAreaInset(edge: .top, spacing: 0) {
@@ -227,7 +227,7 @@ struct ShopMapView: View {
         return parts.isEmpty ? "条件なし" : parts.joined(separator: "・")
     }
 
-    /// よく使う範囲・ジャンル・予算は、地図を見ながらすぐ変えられるようにチップで出す（Figma の T1）。
+    /// よく使う範囲・ジャンル・予算は、地図を見ながらすぐ変えられるようにチップで出す。
     private var chips: some View {
         ScrollView(.horizontal) {
             HStack(spacing: 8) {
@@ -385,9 +385,9 @@ struct ShopMapView: View {
         .scrollPosition(id: selectionBinding)
         .scrollIndicators(.hidden)
         // 横のスクロールは、はみ出した部分（カードの影など）を切り取る。その切り口が、カードの下に横線のように
-        // 見えていた（11/30 るわさん）。切り取らずに描く。
+        // 見えていたので、切り取らずに描く。
         .scrollClipDisabled()
-        // カードを上に引くと一覧を出す（Figma の A：下のシートを引き上げると一覧）。横のスワイプとぶつからないよう、
+        // カードを上に引くと一覧を出す（下から引き上げるとシートが出る、という iOS でよくある動きに合わせる）。横のスワイプとぶつからないよう、
         // 縦に大きく動かしたときだけにする。
         .simultaneousGesture(
             DragGesture(minimumDistance: 24).onEnded { value in
@@ -445,7 +445,7 @@ extension Shop {
 // MARK: - ピン
 
 /// 地図に置くお店のピン。拡大の度合いで、小さな写真・写真と名前・小さなカードに見せ方を変える。
-/// 縁取りは付けず、見ているお店は少し大きくして前に出す（Figma の P4・Rhyme の形）。
+/// 写真を地図の上で見やすくするため縁取りは付けず、見ているお店は少し大きくして前に出す。
 private struct ShopMapPin: View {
     let shop: Shop
     let viewModel: ShopMapViewModel
@@ -515,7 +515,7 @@ private struct ShopMapPin: View {
     private func photo(size: Double) -> some View {
         ShopPhotoImage(url: shop.photo.thumbnailURL, placeholderIconFont: .caption)
             .frame(width: size, height: size)
-            // 角を大きく丸めた四角にする（Rhyme の形）。丸だと料理の写真の端が切れすぎるため。
+            // 角を大きく丸めた四角にする。丸だと料理の写真の端が切れすぎるため。
             .clipShape(.rect(cornerRadius: size * 0.3))
             .shadow(color: .black.opacity(0.25), radius: 4, y: 2)
     }
@@ -523,7 +523,7 @@ private struct ShopMapPin: View {
 
 // MARK: - 下のカード
 
-/// 下のカード。すりガラスの枠に、角の丸い写真とお店の情報を入れる（Figma の「中間」の形）。
+/// 下のカード。すりガラスの枠に、角の丸い写真とお店の情報を入れる。
 private struct ShopMapCard: View {
     let shop: Shop
 
@@ -553,7 +553,7 @@ private struct ShopMapCard: View {
                     .lineLimit(2, reservesSpace: true)
                 // 分からない情報は出さない（「情報なし」は店舗詳細だけに書く、と決めた）。
                 // 値段が分からないお店でも同じ高さを取っておく。カードの高さがお店ごとに違うと、横のスクロールの高さが
-                // 最初に測ったカードで決まり、値段のあるカードの下が切れたため（11/30 るわさん）。
+                // 最初に測ったカードで決まり、値段のあるカードの下が切れるため。
                 let lunch = ShopText.lunchPrice(shop.budget.average)
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text("ランチ")
@@ -581,7 +581,7 @@ private struct ShopMapCard: View {
     /// 低くできる（押しやすさを保ったまま、お店の情報に場所を回すため）。
     private static let buttonLabelHeight: CGFloat = 32
 
-    /// 「詳しく」と「ホットペッパーで見る」を 1 対 2 にする（Figma の V2）。開く先が分かるよう、記号ではなく文字にする。
+    /// 「詳しく」と「ホットペッパーで見る」を 1 対 2 にし、ホットペッパーで見るほうを目立たせる。開く先が分かるよう、記号ではなく文字にする。
     private var buttons: some View {
         HStack(spacing: 8) {
             NavigationLink(value: shop) {
