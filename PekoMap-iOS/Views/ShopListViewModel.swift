@@ -131,6 +131,14 @@ final class ShopListViewModel {
         await loadIfNeeded()
     }
 
+    /// 地図の画面のチップで範囲・ジャンル・予算を変えたときに呼ぶ。読み込んだお店を捨てて、新しい条件で 1 ページ目から読み直す。
+    func research(with newQuery: ShopSearchQuery) async {
+        guard newQuery != query else { return }
+        query = newQuery
+        state = .loading
+        await loadIfNeeded()
+    }
+
     /// 一覧の一番下が見えたとき、と 2 ページ目以降の「もう一度読み込む」で呼ぶ。
     func loadNextPage() async {
         guard case .loaded(let shops, let totalCount, let more) = state else { return }

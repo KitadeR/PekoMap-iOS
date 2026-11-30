@@ -34,13 +34,16 @@ nonisolated struct ShopSearchQuery: Sendable, Hashable {
     var genre: ShopGenre? = nil
     /// 空なら絞り込まない。複数選ぶと、すべてに当てはまるお店に絞られる。
     var features: Set<ShopFeature> = []
+    /// 空なら絞り込まない。選んだ区切りのどれかに当てはまるお店になる。コードが 2 つを超えないよう、
+    /// 選ぶ側で `DinnerBudget.canBeAdded(to:)` を使って止める。
+    var budgets: Set<DinnerBudget> = []
     /// 何件目から取得するか（1 始まり）。
     var start: Int = 1
     /// 1 回の取得件数。API の上限は 100 だが、一覧の初回表示を速くするため小さめにする。
     var count: Int = 20
 
     /// ジャンルか特徴で絞り込んでいるか。0 件のときの案内を変えるのに使う。
-    var hasFilters: Bool { genre != nil || !features.isEmpty }
+    var hasFilters: Bool { genre != nil || !features.isEmpty || !budgets.isEmpty }
 }
 
 nonisolated enum HotPepperAPIError: Error, Equatable {
@@ -114,6 +117,12 @@ nonisolated struct HotPepperAPIClient: ShopSearching {
         // `Set` は順番が決まらないので、`allCases` の順に並べ、毎回同じ URL になるようにする。
         for feature in ShopFeature.allCases where query.features.contains(feature) {
             queryItems.append(URLQueryItem(name: feature.parameterName, value: "1"))
+        }
+        // 予算は 1 つのパラメータにカンマでつないで渡す（公式リファレンス）。`Set` は順番が決まらないので、
+        // `allCases` の順に並べ、毎回同じ URL になるようにする。
+        let budgetCodes = DinnerBudget.allCases.filter { query.budgets.contains($0) }.flatMap(\.codes)
+        if !budgetCodes.isEmpty {
+            queryItems.append(URLQueryItem(name: "budget", value: budgetCodes.joined(separator: ",")))
         }
         components.queryItems = queryItems
         guard let url = components.url else { throw HotPepperAPIError.invalidRequestURL }

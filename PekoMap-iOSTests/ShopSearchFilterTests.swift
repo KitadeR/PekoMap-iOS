@@ -41,3 +41,23 @@ struct ShopSearchFilterTests {
         #expect(query.hasFilters)
     }
 }
+
+struct DinnerBudgetTests {
+    @Test func allowsUpToTwoCodes() {
+        #expect(DinnerBudget.upTo3000.canBeAdded(to: [.upTo2000]))
+        #expect(!DinnerBudget.upTo4000.canBeAdded(to: [.upTo2000, .upTo3000]))
+        // 5,001〜7,000 円はコードを 2 つ使うので、ほかとは一緒に選べない。
+        #expect(DinnerBudget.upTo7000.canBeAdded(to: []))
+        #expect(!DinnerBudget.upTo7000.canBeAdded(to: [.upTo2000]))
+    }
+
+    @Test func sendsBudgetCodesJoinedByComma() throws {
+        let client = HotPepperAPIClient(apiKey: "dummy-key")
+        var query = ShopSearchQuery(latitude: 35.0, longitude: 139.5)
+        query.budgets = [.upTo4000, .upTo3000]
+        let request = try client.makeRequest(for: query)
+        let url = try #require(request.url)
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        #expect(items.first { $0.name == "budget" }?.value == "B002,B003")
+    }
+}

@@ -64,3 +64,22 @@ struct ShopTextTests {
         #expect(ShopText.openingHours(" ") == nil)
     }
 }
+
+struct ShopTextLunchPriceTests {
+    /// 本物の API で見た書き方（2026-11-30・600 件）から。
+    @Test(arguments: [
+        ("ランチ2000円、ディナー4000円", "¥2,000"),
+        ("【ランチ】4000円～4999円", "¥4,000〜4,999"),
+        ("1200円(ランチ平均）", "¥1,200"),
+        ("ランチ　2001～3000円　ディナー　5001～7000円", "¥2,001〜3,000"),
+        ("ランチ：１,０００円～", "¥1,000〜"),
+    ])
+    func readsLunchPrice(average: String, expected: String) {
+        #expect(ShopText.lunchPrice(average) == expected)
+    }
+
+    @Test(arguments: ["", "約6000円", "ディナー4000円", "3000円～", "ランチ営業 11 時から"])
+    func returnsNilWithoutLunchPrice(average: String) {
+        #expect(ShopText.lunchPrice(average) == nil)
+    }
+}
