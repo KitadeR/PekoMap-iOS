@@ -16,6 +16,10 @@ struct HotPepperCreditView: View {
             Text("【画像提供：ホットペッパー グルメ】")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
+                // 上のリンクは押しやすさのために 44pt の高さを取っていて、文字の下が空く。2 行がひとまとまりに
+                // 見えるよう、その空きに重ねて近づける。押せない文字なので、リンクを押す邪魔をしないようにする。
+                .padding(.top, -12)
+                .allowsHitTesting(false)
         }
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)

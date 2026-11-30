@@ -283,6 +283,9 @@ struct ShopMapView: View {
                 HotPepperCreditView()
                     .padding(.horizontal, 16)
             }
+            // クレジットはホームインジケーターの上の余白まで下げ、その分カードも下に寄せて地図を広く見せる
+            // （11/30 るわさん）。ホームインジケーターに重なるほどは下げない（下からのスワイプとぶつかるため）。
+            .padding(.bottom, -20)
         }
     }
 
@@ -291,7 +294,7 @@ struct ShopMapView: View {
             LazyHStack(spacing: 12) {
                 ForEach(viewModel.shops) { shop in
                     ShopMapCard(shop: shop)
-                        .containerRelativeFrame(.horizontal) { width, _ in width - 72 }
+                        .containerRelativeFrame(.horizontal) { width, _ in width - 48 }
                         .id(shop.id)
                 }
             }
@@ -299,7 +302,7 @@ struct ShopMapView: View {
         }
         // 横のスクロールは縦にも広がろうとするので、カードの高さに合わせる。
         .fixedSize(horizontal: false, vertical: true)
-        .contentMargins(.horizontal, 36, for: .scrollContent)
+        .contentMargins(.horizontal, 24, for: .scrollContent)
         .scrollTargetBehavior(.viewAligned)
         .scrollPosition(id: selectionBinding)
         .scrollIndicators(.hidden)
@@ -447,10 +450,18 @@ private struct ShopMapCard: View {
                 Text(shop.name)
                     .font(.headline)
                     .lineLimit(1)
-                Text(genreAndAccess)
+                if let genre = ShopText.nonEmpty(shop.genre.name) {
+                    Text(genre)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                // アクセスは「駅直結」だけで切れると場所が分からないので 2 行まで出す。2 行分の高さを取っておき、
+                // スワイプしたときにカードの高さが変わらないようにする。
+                Label(access, systemImage: "figure.walk")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                    .lineLimit(2, reservesSpace: true)
                 // 分からない情報は出さない（「情報なし」は店舗詳細だけに書く、と決めた）。
                 if let lunch = ShopText.lunchPrice(shop.budget.average) {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -470,11 +481,13 @@ private struct ShopMapCard: View {
     }
 
     /// 課題で一覧に必ず出す項目なので、アクセスが空でも「無い」と分かるようにする（#8）。
-    private var genreAndAccess: String {
-        let access = ShopText.access(shop.mobileAccess) ?? "アクセス情報なし"
-        guard let genre = ShopText.nonEmpty(shop.genre.name) else { return access }
-        return "\(genre) ・ \(access)"
+    private var access: String {
+        ShopText.access(shop.mobileAccess) ?? "アクセス情報なし"
     }
+
+    /// ボタンの文字の部分の高さ。ガラスのボタンは上下に余白を足すので、ボタン全体は 44pt 以上のまま
+    /// 低くできる（押しやすさを保ったまま、お店の情報に場所を回すため）。
+    private static let buttonLabelHeight: CGFloat = 32
 
     /// 「詳しく」と「ホットペッパーで見る」を 1 対 2 にする（Figma の V2）。開く先が分かるよう、記号ではなく文字にする。
     private var buttons: some View {
@@ -482,7 +495,7 @@ private struct ShopMapCard: View {
             NavigationLink(value: shop) {
                 Text("詳しく")
                     .padding(.horizontal, 10)
-                    .frame(minHeight: 44)
+                    .frame(minHeight: Self.buttonLabelHeight)
             }
             .buttonStyle(.glass)
             // 「ホットペッパーで見る」を省略せずに出すため、こちらは文字の幅だけにする。
@@ -493,7 +506,7 @@ private struct ShopMapCard: View {
                     Text("ホットペッパーで見る")
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
-                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .frame(maxWidth: .infinity, minHeight: Self.buttonLabelHeight)
                 }
                 .buttonStyle(.glassProminent)
                 .tint(.red)
