@@ -31,6 +31,13 @@ final class ShopMapViewModel {
             return .small
         }
 
+        /// その形にするのに要る空き。
+        static func room(for style: PinStyle) -> Double {
+            if style.showsCard { return cardRoom }
+            if style.showsName { return largeRoom }
+            return mediumRoom
+        }
+
         static let cardRoom: Double = 160
         static let largeRoom: Double = 100
         static let mediumRoom: Double = 46
@@ -108,18 +115,46 @@ final class ShopMapViewModel {
         var styles: [String: PinStyle] = [:]
         // お店は 1 ページ 20 件ずつ増え、多くても数百件なので、全部の組み合わせを比べても間に合う。
         for (index, shop) in shops.enumerated() {
-            var room = Double.infinity
-            for (other, point) in points.enumerated() where other != index {
-                let dx = point.x - points[index].x
-                let dy = point.y - points[index].y
-                room = min(room, (dx * dx + dy * dy).squareRoot())
+            var neighbors: [(distance: Double, isBefore: Bool)] = []
+            for other in shops.indices where other != index {
+                let dx = points[other].x - points[index].x
+                let dy = points[other].y - points[index].y
+                neighbors.append(((dx * dx + dy * dy).squareRoot(), priority(of: other) < priority(of: index)))
             }
-            styles[shop.id] = PinStyle.style(forRoom: room)
+            styles[shop.id] = Self.style(neighbors: neighbors)
         }
         // 見せ方が変わったときだけ入れ替え、地図を動かしている間の描き直しを減らす。
         if styles != pinStyles {
             pinStyles = styles
         }
+    }
+
+    /// 近くのお店から、ピンの見せ方を決める。
+    ///
+    /// 基本は、いちばん近いお店までの空きで決める（`PinStyle.style(forRoom:)`）。ただし、近くにほかのお店が 1〜2 軒しか
+    /// ないときは、どれも小さいままにならないよう、優先する方（見ているお店、なければ一覧の順＝おすすめ順で前）に
+    /// 場所を譲る（11/30 るわさん：拡大しても、もう 1 軒が近くにあると大きくならなかった。同じ建物のお店は緯度経度が
+    /// まったく同じなので、見た目は 2 軒でも 3 軒重なっていることがある）。譲った側は小さいままで、大きいピンの下に入る。
+    /// 3 軒以上が近くにあるとき（駅前など）は譲らず、今までどおり小さいままにして、1 件だけが大きく隠すのを防ぐ。
+    static func style(neighbors: [(distance: Double, isBefore: Bool)]) -> PinStyle {
+        for candidate in [PinStyle.card, .large, .medium] {
+            let room = PinStyle.room(for: candidate)
+            let inside = neighbors.filter { $0.distance < room }
+            // 優先するお店が近くにあれば、そのお店に譲る。譲ってもらえるのは 2 軒まで。
+            if !inside.contains(where: \.isBefore), inside.count <= maxYieldingNeighbors {
+                return candidate
+            }
+        }
+        return .small
+    }
+
+    /// 1 つのピンに場所を譲ってよい近くのお店の数。
+    static let maxYieldingNeighbors = 2
+
+    /// 場所を譲り合うときの優先度（小さいほど先）。見ているお店が先頭で、あとは一覧の順。一覧の順は地図を動かしても
+    /// 変わらないので、少し動かしただけで大きいピンが入れ替わることもない。
+    private func priority(of index: Int) -> Int {
+        shops[index].id == selectedShopID ? -1 : index
     }
 
     /// ピンの見せ方。見ているお店は、周りが混んでいても見つけやすいよう、写真を少し大きくする。

@@ -38,6 +38,8 @@ struct ShopMapView: View {
             .task { await viewModel.loadIfNeeded() }
             .onChange(of: viewModel.selectedShopID) { _, _ in
                 moveCameraToSelectedShop()
+                // 近い 2 軒では見ているお店のピンを優先して大きくするので、選び直したら見せ方も決め直す。
+                withAnimation(motion) { updatePinStyles() }
                 Task { await viewModel.selectionDidChange() }
             }
             .onChange(of: viewModel.shops.count) { _, _ in
