@@ -11,6 +11,22 @@ struct ShopPhotoImage: View {
     @State private var loaded: LoadedImage?
 
     var body: some View {
+        // 写真は、渡された枠いっぱいに広げてはみ出した分を切る。`scaledToFill()` の写真をそのまま置くと、写真の
+        // 縦横の比の大きさを外に伝えてしまい、横長の写真（お店のロゴなど）で枠ごと広がってカードが崩れた
+        // （11/30 るわさんが見つけた）。大きさを持たない `Color.clear` を土台にし、写真はその上に重ねるだけにする。
+        Color.clear
+            .overlay { content }
+            .clipped()
+            .task(id: url) {
+                guard let url, image == nil else { return }
+                if let image = await imageLoader.image(for: url) {
+                    loaded = LoadedImage(url: url, image: image)
+                }
+            }
+    }
+
+    @ViewBuilder
+    private var content: some View {
         Group {
             if let image {
                 Image(uiImage: image)
@@ -23,12 +39,6 @@ struct ShopPhotoImage: View {
                     .foregroundStyle(.tertiary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(.fill.tertiary)
-            }
-        }
-        .task(id: url) {
-            guard let url, image == nil else { return }
-            if let image = await imageLoader.image(for: url) {
-                loaded = LoadedImage(url: url, image: image)
             }
         }
     }
