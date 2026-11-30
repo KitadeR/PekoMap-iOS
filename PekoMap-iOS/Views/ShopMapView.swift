@@ -51,7 +51,9 @@ struct ShopMapView: View {
     private var map: some View {
         // 地図の選択（selection）につなぐ。選んだピンは MapKit が一番手前に描くので、重なっていても隠れない
         // （ForEach の順番では手前・奥が決まらなかった）。
-        Map(position: $position, selection: mapSelection) {
+        // 傾けて 3D にすると、ピンの重なりの判定（画面の上の距離）とずれ、地図も読みにくくなるので、傾ける操作は
+        // 入れない（11/30 るわさん）。移動・拡大縮小・回転だけにする。
+        Map(position: $position, interactionModes: [.pan, .zoom, .rotate], selection: mapSelection) {
             UserAnnotation()
             ForEach(viewModel.shops) { shop in
                 Annotation(shop.name, coordinate: shop.coordinate, anchor: .bottom) {
@@ -68,6 +70,9 @@ struct ShopMapView: View {
             }
         }
         .mapControls {}
+        // 地図にもとからあるお店や施設の印は、お店のピンとまぎらわしく邪魔になるので出さない（11/30 るわさん）。
+        // 駅などの場所の手がかりは、地図の文字（地名・駅名）で分かる。
+        .mapStyle(.standard(pointsOfInterest: .excludingAll))
         // 動かしている間も呼ばれる。ピンの大きさを指の動きに合わせてなめらかに変えるため（Rhyme の動きを参考）。
         .onMapCameraChange(frequency: .continuous) { context in
             visibleRegion = context.region
