@@ -236,4 +236,71 @@ struct ShopListViewModelTests {
     @Test func widerRangeStepsUpToThreeKilometers() {
         #expect(SearchRange.allCases.map(\.wider) == [.m500, .m1000, .m2000, .m3000, nil])
     }
+
+    // MARK: - ランチの予算で並べる（#48）
+
+    private func lunchPage(_ shops: [Shop], total: Int) -> ShopSearchResult {
+        ShopSearchResult(totalCount: total, start: 1, shops: shops)
+    }
+
+    /// ランチの予算を選ぶと、読み直さずに並べ直す（API に渡さない条件なので通信しない）。
+    @Test func lunchBudgetReordersWithoutSearchingAgain() async throws {
+        let shops = try [
+            makeShop(id: "U1", averageBudget: "3000円", lunch: "あり"),
+            makeShop(id: "M1", averageBudget: "ランチ900円", lunch: "あり"),
+        ]
+        let searcher = FakeShopSearcher([.success(lunchPage(shops, total: 2))])
+        let viewModel = ShopListViewModel(query: query, searcher: searcher)
+        await viewModel.loadIfNeeded()
+
+        viewModel.setLunchBudget(.upTo1000)
+
+        #expect(shopIDs(viewModel.state) == ["M1", "U1"])
+        #expect(searcher.queries.count == 1)
+
+        viewModel.setLunchBudget(nil)
+
+        #expect(shopIDs(viewModel.state) == ["U1", "M1"])
+    }
+
+    /// 予算に合わない店を出さなくても、次のページは API の件数の続きから読む。
+    @Test func nextPageStartsAfterEveryLoadedShopEvenWhenSomeAreHidden() async throws {
+        let first = try [
+            makeShop(id: "X1", averageBudget: "ランチ2000円", lunch: "あり"),
+            makeShop(id: "M1", averageBudget: "ランチ900円", lunch: "あり"),
+        ]
+        var lunchQuery = query
+        lunchQuery.lunchBudget = .upTo1000
+        let searcher = FakeShopSearcher([
+            .success(ShopSearchResult(totalCount: 3, start: 1, shops: first)),
+            .success(
+                ShopSearchResult(totalCount: 3, start: 3, shops: [try makeShop(id: "M2", averageBudget: "ランチ800円")])),
+        ])
+        let viewModel = ShopListViewModel(query: lunchQuery, searcher: searcher)
+        await viewModel.loadIfNeeded()
+        #expect(shopIDs(viewModel.state) == ["M1"])
+
+        await viewModel.loadNextPage()
+
+        #expect(searcher.queries.last?.start == 3)
+        #expect(shopIDs(viewModel.state) == ["M1", "M2"])
+    }
+
+    /// 合う店が 1 軒も無いときは案内を出し、タップで閉じたら条件を変えるまで出さない。
+    @Test func lunchNoticeAppearsWhenNothingMatchesUntilDismissed() async throws {
+        let shops = try [makeShop(id: "U1", averageBudget: "3000円", lunch: "あり")]
+        let searcher = FakeShopSearcher([.success(lunchPage(shops, total: 1))])
+        let viewModel = ShopListViewModel(query: query, searcher: searcher)
+        await viewModel.loadIfNeeded()
+        #expect(viewModel.lunchNoticeMessage == nil)
+
+        viewModel.setLunchBudget(.upTo1000)
+        #expect(viewModel.lunchNoticeMessage == LunchBudget.upTo1000.noMatchMessage)
+
+        viewModel.dismissLunchNotice()
+        #expect(viewModel.lunchNoticeMessage == nil)
+
+        viewModel.setLunchBudget(.upTo1500)
+        #expect(viewModel.lunchNoticeMessage == LunchBudget.upTo1500.noMatchMessage)
+    }
 }

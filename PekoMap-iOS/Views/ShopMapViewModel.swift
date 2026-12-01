@@ -232,7 +232,8 @@ final class ShopMapViewModel {
         await research(next, change: .genres([]))
     }
 
-    /// 予算の区切りを選ぶ・外す。API に渡せるコードの数を超える区切りは選べない（`DinnerBudget` のコメント）。
+    /// 夜の予算の区切りを選ぶ・外す。API に渡せるコードの数を超える区切りは選べない（`DinnerBudget` のコメント）。
+    /// 夜の予算を選んだら、ランチの予算は外す（予算はどちらか一方・`SearchConditions.select(lunch:)`）。
     func toggle(budget: DinnerBudget) async {
         var next = query
         if next.budgets.contains(budget) {
@@ -240,6 +241,7 @@ final class ShopMapViewModel {
         } else {
             guard budget.canBeAdded(to: next.budgets) else { return }
             next.budgets.insert(budget)
+            next.lunchBudget = nil
         }
         await research(next, change: .budgets(next.budgets))
     }
@@ -250,6 +252,25 @@ final class ShopMapViewModel {
         await research(next, change: .budgets([]))
     }
 
+    /// ランチの予算を選ぶ（nil で指定しない）。選んだら夜の予算は外す（予算はどちらか一方）。
+    ///
+    /// ランチの予算は API に渡さない条件なので、夜の予算で絞っていなければ読み直さず、読み込んだお店を並べ直す。
+    /// 夜の予算で絞っていたときは、その絞り込みを外したお店を読み直す必要がある。どちらも並びが変わるので、
+    /// いちばん上（予算に合う、いちばん近いお店）から見せる。
+    func select(lunchBudget: LunchBudget?) async {
+        guard lunchBudget != query.lunchBudget else { return }
+        if lunchBudget != nil, !query.budgets.isEmpty {
+            var next = query
+            next.budgets = []
+            next.lunchBudget = lunchBudget
+            await research(next, change: .lunchBudget(lunchBudget))
+            return
+        }
+        onConditionChange?(.lunchBudget(lunchBudget))
+        list.setLunchBudget(lunchBudget)
+        selectedShopID = shops.first?.id
+    }
+
     /// 地図の画面の上で開いた検索の画面の「この条件で探す」。現在地は今の地図のまま、条件だけを入れ替えて探し直す。
     func search(with conditions: SearchConditions) async {
         var next = query
@@ -257,6 +278,7 @@ final class ShopMapViewModel {
         next.genres = conditions.genres
         next.features = conditions.features
         next.budgets = conditions.budgets
+        next.lunchBudget = conditions.lunchBudget
         await research(next, change: .all(conditions))
     }
 

@@ -49,7 +49,7 @@ nonisolated enum HomeCard: CaseIterable, Hashable, Sendable {
             case (17 * 60)..<(22 * 60): .meal
             default: .drink
             }
-        let isLunchTime = (10 * 60 + 30)..<(15 * 60) ~= minutes
+        let isLunchTime = isLunchTime(at: date, calendar: calendar)
         let order: [HomeCard] = [.lunch, .cafe, .meal, .drink]
         guard let leadIndex = order.firstIndex(of: lead) else { return order }
         let rotated = Array(order[leadIndex...] + order[..<leadIndex])
@@ -97,6 +97,11 @@ nonisolated enum HomeCard: CaseIterable, Hashable, Sendable {
     private static let drinkGenres = ShopGenre.all.filter { ["G001", "G002", "G012"].contains($0.code) }
 
     /// 0 時からの分。5 時より前は前の日の夜の続きとして扱うので、範囲の判定だけに使う。
+    /// ランチの時間か（10:30〜15:00）。ランチを勧めるか・予算をランチと夜のどちらで出すかを、同じ時間で決めるため。
+    static func isLunchTime(at date: Date, calendar: Calendar = .current) -> Bool {
+        (10 * 60 + 30)..<(15 * 60) ~= minutesOfDay(date, calendar: calendar)
+    }
+
     private static func minutesOfDay(_ date: Date, calendar: Calendar) -> Int {
         let parts = calendar.dateComponents([.hour, .minute], from: date)
         return (parts.hour ?? 0) * 60 + (parts.minute ?? 0)

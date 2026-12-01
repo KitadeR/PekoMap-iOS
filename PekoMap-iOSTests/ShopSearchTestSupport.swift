@@ -66,11 +66,12 @@ nonisolated func makeShop(
     id: String,
     latitude: Double = 35.658,
     longitude: Double = 139.7016,
-    averageBudget: String = ""
+    averageBudget: String = "",
+    lunch: String = ""
 ) throws -> Shop {
     let json = """
         {
-          "id": "\(id)", "name": "店 \(id)", "logo_image": "", "address": "東京都渋谷区",
+          "id": "\(id)", "name": "店 \(id)", "logo_image": "", "address": "東京都渋谷区", "lunch": "\(lunch)",
           "lat": \(latitude), "lng": \(longitude),
           "genre": { "name": "居酒屋", "catch": "" },
           "budget": { "name": "3001～4000円", "average": "\(averageBudget)" },

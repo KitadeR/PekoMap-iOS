@@ -76,7 +76,7 @@ struct SearchConditionsTests {
         conditions.toggle(ShopFeature.privateRoom)
         conditions.toggle(DinnerBudget.upTo3000)
 
-        #expect(conditions.refinementSummary == "¥2,001〜3,000、個室あり")
+        #expect(conditions.refinementSummary == "ディナー ¥2,001〜3,000、個室あり")
         #expect(conditions.summary(of: .seat) == "個室あり")
         #expect(conditions.summary(of: .time) == nil)
     }
@@ -146,6 +146,75 @@ struct SearchConditionsTests {
 
     @Test func rangeLabelsUseKilometersFrom1000Meters() {
         #expect(SearchRange.allCases.map(\.label) == ["300m", "500m", "1km", "2km", "3km"])
+    }
+
+    // MARK: - ランチの予算（#48）
+
+    /// ランチの予算も細かい条件の 1 つ。まとめに出し、検索の条件に渡し、「細かい条件をクリア」で消える。
+    @Test func lunchBudgetIsARefinement() {
+        var conditions = SearchConditions()
+        conditions.select(lunch: .upTo1000)
+
+        #expect(conditions.hasRefinements)
+        #expect(conditions.refinementSummary == "ランチ ¥1,000 まで")
+        #expect(conditions.query(at: shibuya).lunchBudget == .upTo1000)
+
+        conditions.clearRefinements()
+
+        #expect(conditions.lunchBudget == nil)
+        #expect(!conditions.hasRefinements)
+    }
+
+    /// 予算はランチか夜のどちらか一方。片方を選ぶと、もう片方は外れる。
+    @Test func lunchAndDinnerBudgetsAreExclusive() {
+        var conditions = SearchConditions()
+        conditions.toggle(DinnerBudget.upTo3000)
+
+        conditions.select(lunch: .upTo1500)
+        #expect(conditions.budgets.isEmpty)
+        #expect(conditions.lunchBudget == .upTo1500)
+
+        conditions.toggle(DinnerBudget.upTo4000)
+        #expect(conditions.lunchBudget == nil)
+        #expect(conditions.budgets == [.upTo4000])
+    }
+
+    /// 予算は選んでいる方を見せ、どちらも選んでいなければ、ランチの時間（10:30〜15:00）ならランチを見せる。
+    @Test func budgetMealFollowsTheChoiceThenTheTime() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "Asia/Tokyo"))
+        func at(_ hour: Int, _ minute: Int) throws -> Date {
+            try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 2, hour: hour, minute: minute)))
+        }
+        var conditions = SearchConditions()
+
+        #expect(conditions.budgetMeal(at: try at(12, 0), calendar: calendar) == .lunch)
+        #expect(conditions.budgetMeal(at: try at(19, 0), calendar: calendar) == .dinner)
+
+        conditions.toggle(DinnerBudget.upTo2000)
+        #expect(conditions.budgetMeal(at: try at(12, 0), calendar: calendar) == .dinner)
+
+        conditions.select(lunch: .upTo1000)
+        #expect(conditions.budgetMeal(at: try at(19, 0), calendar: calendar) == .lunch)
+    }
+
+    /// 地図の画面で変えたランチの予算だけを取り込み、ほかの条件は残す。
+    @Test func applyingALunchChangeKeepsTheOtherConditions() {
+        var conditions = SearchConditions()
+        conditions.range = .m500
+
+        conditions.toggle(DinnerBudget.upTo3000)
+
+        conditions.apply(.lunchBudget(.upTo2000))
+
+        #expect(conditions.lunchBudget == .upTo2000)
+        #expect(conditions.budgets.isEmpty)
+        #expect(conditions.range == .m500)
+        #expect(SearchConditions(conditions.query(at: shibuya)).lunchBudget == .upTo2000)
+
+        conditions.apply(.budgets([.upTo4000]))
+
+        #expect(conditions.lunchBudget == nil)
     }
 }
 

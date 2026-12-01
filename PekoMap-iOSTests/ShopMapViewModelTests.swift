@@ -277,4 +277,47 @@ struct ShopMapViewModelTests {
 
         #expect(changes == [.range(.m2000)])
     }
+
+    // MARK: - ランチの予算（#48）
+
+    /// ランチのチップで選ぶと、探し直さずに並べ直し、いちばん上のお店から見せ、ホームにも知らせる。
+    @Test func choosingALunchBudgetReordersAndTellsHome() async throws {
+        let shops = try [
+            makeShop(id: "U1", averageBudget: "3000円", lunch: "あり"),
+            makeShop(id: "M1", averageBudget: "ランチ900円", lunch: "あり"),
+        ]
+        let searcher = FakeShopSearcher([.success(ShopSearchResult(totalCount: 2, start: 1, shops: shops))])
+        var changes: [MapConditionChange] = []
+        let viewModel = ShopMapViewModel(query: query, searcher: searcher) { changes.append($0) }
+        await viewModel.loadIfNeeded()
+        #expect(viewModel.selectedShopID == "U1")
+
+        await viewModel.select(lunchBudget: .upTo1000)
+
+        #expect(viewModel.shops.map(\.id) == ["M1", "U1"])
+        #expect(viewModel.selectedShopID == "M1")
+        #expect(changes == [.lunchBudget(.upTo1000)])
+        #expect(searcher.queries.count == 1)
+
+        await viewModel.select(lunchBudget: .upTo1000)
+        #expect(changes.count == 1)
+    }
+
+    /// 夜の予算で絞っているときにランチを選ぶと、夜の絞り込みを外して読み直す（予算はどちらか一方）。
+    @Test func choosingLunchWhileFilteringByDinnerSearchesAgainWithoutTheDinnerBudget() async throws {
+        let searcher = FakeShopSearcher([
+            .success(try makePage(start: 1, count: 5, total: 5)),
+            .success(try makePage(start: 1, count: 5, total: 5)),
+        ])
+        var dinnerQuery = query
+        dinnerQuery.budgets = [.upTo3000]
+        let viewModel = ShopMapViewModel(query: dinnerQuery, searcher: searcher)
+        await viewModel.loadIfNeeded()
+
+        await viewModel.select(lunchBudget: .upTo1000)
+
+        #expect(searcher.queries.count == 2)
+        #expect(searcher.queries.last?.budgets.isEmpty == true)
+        #expect(viewModel.query.lunchBudget == .upTo1000)
+    }
 }

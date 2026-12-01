@@ -30,6 +30,8 @@ struct SearchOverlay: View {
     /// 結んでいると、結びつけが次のカードに移り、白い箱が二重に動いて見えた）。
     @State private var isLinkedToSearchBar = true
     @State private var quickCard: QuickCard?
+    /// 予算をランチと夜のどちらで選んでいるか（`SearchConditions.budgetMeal(at:)`）。
+    @State private var budgetMeal: BudgetMeal
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(
@@ -47,6 +49,7 @@ struct SearchOverlay: View {
         self.close = close
         self.onSearch = onSearch
         _quickCard = State(initialValue: initialCard)
+        _budgetMeal = State(initialValue: conditions.wrappedValue.budgetMeal(at: .now))
     }
 
     var body: some View {
@@ -185,8 +188,8 @@ struct SearchOverlay: View {
     /// 迷いやすいため）。
     private var refineSections: some View {
         VStack(alignment: .leading, spacing: 18) {
-            refineSection(title: "予算", note: "夜 ・ 2 つまで") {
-                budgetChips
+            refineSection(title: "予算", note: budgetMeal == .lunch ? "いくらまで" : "2 つまで") {
+                budgetSection
             }
             ForEach(ShopFeature.Group.allCases, id: \.self) { group in
                 refineSection(title: group.title, note: nil) {
@@ -215,6 +218,51 @@ struct SearchOverlay: View {
                 }
             }
             chips()
+        }
+    }
+
+    /// 予算は、先に「ランチ」か「夜」かを選び、選んだ方の区切りだけを出す。探すのはお昼か夜のどちらか一方なので、
+    /// 両方の区切りを並べず「いつ食べるか → いくらまで」の順に選べるようにする。切り替えたら、もう一方で選んでいた
+    /// 予算は外す（画面に見えていない予算が効き続けないように）。
+    private var budgetSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Picker("いつ食べるか", selection: $budgetMeal) {
+                ForEach(BudgetMeal.allCases, id: \.self) { meal in
+                    Text(meal.title).tag(meal)
+                }
+            }
+            .pickerStyle(.segmented)
+            .onChange(of: budgetMeal) { _, meal in
+                switch meal {
+                case .lunch: conditions.clearBudgets()
+                case .dinner: conditions.select(lunch: nil)
+                }
+            }
+            switch budgetMeal {
+            case .lunch: lunchBudgetChips
+            case .dinner: budgetChips
+            }
+        }
+    }
+
+    /// ランチの予算は 1 つだけ選ぶ（「〜まで」なので、2 つ選んでも高い方を選んだのと同じになるため）。
+    private var lunchBudgetChips: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            FlowLayout(spacing: 8) {
+                ConditionChip(title: "指定しない", isSelected: conditions.lunchBudget == nil) {
+                    conditions.select(lunch: nil)
+                }
+                ForEach(LunchBudget.allCases, id: \.self) { budget in
+                    ConditionChip(title: budget.label, isSelected: conditions.lunchBudget == budget) {
+                        conditions.select(lunch: conditions.lunchBudget == budget ? nil : budget)
+                    }
+                }
+            }
+            // 夜の予算と違って絞り込まないので、選んでもお店が消えないことを先に伝える（API にランチの値段で絞る条件が
+            // 無く、値段を書いていないお店も多いため）。
+            Text("値段が合うお店を上に並べます。値段の分からないお店も出ます")
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
     }
 

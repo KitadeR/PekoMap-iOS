@@ -37,6 +37,9 @@ nonisolated struct ShopSearchQuery: Sendable, Hashable {
     /// 空なら絞り込まない。選んだ区切りのどれかに当てはまるお店になる。コードが 2 つを超えないよう、
     /// 選ぶ側で `DinnerBudget.canBeAdded(to:)` を使って止める。
     var budgets: Set<DinnerBudget> = []
+    /// ランチの予算。API にランチの値段で絞る条件は無いので API には渡さず、読み込んだお店の並べ方だけに使う
+    /// （`ShopListViewModel`・`LunchOrdering`）。条件の一部として画面どうしで受け渡すため、ここに持つ。
+    var lunchBudget: LunchBudget?
     /// 何件目から取得するか（1 始まり）。
     var start: Int = 1
     /// 1 回の取得件数。API の上限は 100 だが、一覧の初回表示を速くするため小さめにする。
