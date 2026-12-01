@@ -4,88 +4,129 @@ import Testing
 @testable import PekoMap_iOS
 
 struct ShopDetailContentTests {
-    @Test func allItemsAreShownInDecidedOrder() throws {
+    @Test func headerAndSummaryAreBuiltFromShop() throws {
         let content = ShopDetailContent(shop: try makeDetailShop())
 
         #expect(content.name == "炭火焼鳥 とりまる 渋谷店")
-        #expect(content.genre == "焼鳥")
+        #expect(content.subtitle == "焼鳥 ・ 渋谷駅")
         #expect(content.catchCopy == "備長炭で焼く朝引き鶏")
         #expect(content.photoURL == URL(string: "https://imgfp.hotp.jp/large.jpg"))
         #expect(content.pageURL == URL(string: "https://www.hotpepper.jp/strJ000000001/"))
         #expect(
-            content.sections == [
-                .init(
-                    title: "営業時間",
-                    items: [
-                        .init(label: "営業時間", value: "月～金: 17:00～23:00"),
-                        .init(label: "定休日", value: "年末年始"),
-                    ]
-                ),
-                .init(
-                    title: "場所",
-                    items: [
-                        .init(label: "住所", value: "東京都渋谷区道玄坂1-2-3"),
-                        .init(label: "アクセス", value: "渋谷駅ハチ公口より徒歩3分"),
-                    ],
-                    location: content.sections[1].location
-                ),
-                .init(
-                    title: "予算",
-                    items: [
-                        .init(label: "ディナーの目安", value: "2001～3000円"),
-                        .init(label: "平均", value: "2500円"),
-                    ]
-                ),
+            content.summary == [
+                .init(label: "ランチ", value: "¥1,000〜1,500"),
+                .init(label: "ディナー", value: "2001～3000円"),
+                .init(label: "定休日", value: "年末年始"),
             ]
         )
     }
 
-    /// 空の項目は行ごと消さずに残し、値だけを nil（画面では「情報なし」）にする。
-    @Test func emptyItemsStayWithoutValue() throws {
-        let shop = try makeDetailShop(["close": "", "budget": ["name": " ", "average": ""]])
+    /// 要約は読み取れたマスだけ。ランチの値段が読めないお店では、ランチのマスを出さない。
+    @Test func summaryHasOnlyKnownValues() throws {
+        let shop = try makeDetailShop(["budget": ["name": "2001～3000円", "average": "2500円"], "close": ""])
 
         let content = ShopDetailContent(shop: shop)
 
-        let hours = try #require(content.sections.first { $0.title == "営業時間" })
-        #expect(hours.items.map(\.label) == ["営業時間", "定休日"])
-        #expect(hours.items[1].value == nil)
-        let budget = try #require(content.sections.first { $0.title == "予算" })
-        #expect(budget.items == [.init(label: "ディナーの目安", value: nil), .init(label: "平均", value: nil)])
+        #expect(content.summary == [.init(label: "ディナー", value: "2001～3000円")])
     }
 
-    /// ジャンルとキャッチコピーは店名の下の飾りなので、空なら nil にして出さない。
-    /// 「情報なし」の案内を添えるのは、空の項目がある枠だけ（#32）。
-    @Test func onlySectionsWithEmptyItemsHaveMissingValue() throws {
-        let content = ShopDetailContent(shop: try makeDetailShop(["close": ""]))
-
-        #expect(content.sections.map(\.hasMissingValue) == [true, false, false])
+    /// 駅名に「駅」が付いていればそのまま、ジャンルも駅も無ければ名前の下の行は出さない。
+    @Test func subtitleHandlesStationSuffixAndEmptyValues() throws {
+        #expect(ShopDetailContent(shop: try makeDetailShop(["station_name": "渋谷駅"])).subtitle == "焼鳥 ・ 渋谷駅")
+        let empty = try makeDetailShop(["station_name": "", "genre": ["name": "", "catch": ""]])
+        #expect(ShopDetailContent(shop: empty).subtitle == nil)
     }
 
-    @Test func emptyGenreAndCatchCopyBecomeNil() throws {
-        let shop = try makeDetailShop(["catch": "", "genre": ["name": "", "catch": ""]])
+    @Test func emptyCatchCopyBecomesNil() throws {
+        #expect(ShopDetailContent(shop: try makeDetailShop(["catch": " "])).catchCopy == nil)
+    }
+
+    /// 必ず出す項目は、空でも行を残して値だけ nil（画面では「情報なし」）にする。
+    @Test func requiredItemsStayWhenEmpty() throws {
+        let shop = try makeDetailShop([
+            "address": "", "access": "", "open": "", "close": "", "budget": ["name": "", "average": ""],
+        ])
 
         let content = ShopDetailContent(shop: shop)
 
-        #expect(content.genre == nil)
-        #expect(content.catchCopy == nil)
+        #expect(content.address == nil)
+        #expect(content.access == nil)
+        #expect(content.hours.isEmpty)
+        #expect(content.closedDays == nil)
+        #expect(content.budget == [.init(label: "ランチ", value: nil), .init(label: "ディナー", value: nil)])
+        #expect(content.hasMissingValue)
     }
 
-    /// 平均の予算はお店が書く自由な文で、昼の値段が入ることもある（実際の API で確認）。
-    /// 見出しを「予算」にし、文は書き換えずにそのまま出す。
-    @Test func averageBudgetIsShownAsWrittenUnderBudgetSection() throws {
-        let shop = try makeDetailShop(["budget": ["name": "", "average": "ランチ 1501～2000円"]])
-
-        let content = ShopDetailContent(shop: shop)
-
-        let budget = try #require(content.sections.last)
-        #expect(budget.title == "予算")
-        #expect(budget.items[1] == .init(label: "平均", value: "ランチ 1501～2000円"))
+    @Test func noMissingValueWhenRequiredItemsExist() throws {
+        #expect(!ShopDetailContent(shop: try makeDetailShop()).hasMissingValue)
     }
 
-    @Test func valuesAreTrimmed() throws {
-        let content = ShopDetailContent(shop: try makeDetailShop(["close": "  日曜日\n"]))
+    /// ランチをしていないお店で「ランチ 情報なし」と出すと、ランチがあるように見えるので出さない。
+    @Test func lunchRowIsHiddenWhenShopHasNoLunch() throws {
+        let content = ShopDetailContent(shop: try makeDetailShop(["lunch": "なし"]))
 
-        #expect(content.sections[0].items[1].value == "日曜日")
+        #expect(content.budget == [.init(label: "ディナー", value: "2001～3000円")])
+        #expect(content.summary.map(\.label) == ["ディナー", "定休日"])
+    }
+
+    /// 平均予算の文と料金備考は、書き換えずにメモとして添える。「-」だけのメモは出さない。
+    @Test func budgetNotesKeepShopTextAndSkipEmptyMemo() throws {
+        let content = ShopDetailContent(shop: try makeDetailShop())
+        #expect(content.budgetNotes == ["平均：ランチ 1000～1500円 ディナー 2500円", "お通し代 300円"])
+
+        let dashOnly = ShopDetailContent(
+            shop: try makeDetailShop(["budget_memo": "-", "budget": ["name": "", "average": ""]]))
+        #expect(dashOnly.budgetNotes.isEmpty)
+    }
+
+    /// 営業時間は曜日のまとまりごとに分け、ラストオーダーは別に持つ。同じ曜日の 2 つ目の時間帯は days が nil。
+    @Test func hoursAreSplitIntoDaysHoursAndLastOrder() {
+        let lines = ShopDetailContent.hoursLines(
+            "月～金: 11:00～15:00 （料理L.O. 14:30）17:00～23:00 （料理L.O. 22:00 ドリンクL.O. 22:00）土、日、祝日: 11:00～23:00"
+        )
+
+        #expect(
+            lines == [
+                .init(days: "月～金", hours: "11:00～15:00", lastOrder: "料理L.O. 14:30"),
+                .init(days: nil, hours: "17:00～23:00", lastOrder: "料理L.O. 22:00 ドリンクL.O. 22:00"),
+                .init(days: "土、日、祝日", hours: "11:00～23:00", lastOrder: nil),
+            ]
+        )
+    }
+
+    /// 曜日の書いていない営業時間は、そのまま 1 行にする。
+    @Test func hoursWithoutDaysStayAsOneLine() {
+        #expect(ShopDetailContent.hoursLines("17:00～翌5:00") == [.init(days: nil, hours: "17:00～翌5:00", lastOrder: nil)])
+    }
+
+    /// こだわりは「あり」「利用可」「OK」のようにあると分かるものだけ。後ろのお店のメモは見ずに判断する。
+    @Test func featuresShowOnlyAvailableOnes() throws {
+        let content = ShopDetailContent(shop: try makeDetailShop())
+
+        #expect(content.features == ["全面禁煙", "カード利用可", "お子様連れOK", "飲み放題あり"])
+    }
+
+    @Test func featuresSkipUnavailableAndUnknownValues() {
+        let facilities = Shop.Facilities(
+            nonSmoking: "禁煙席なし", privateRoom: "なし ：個室はございません", card: "利用不可",
+            child: "お子様連れ不可", wifi: "未確認", freeDrink: "なし", english: "なし"
+        )
+
+        #expect(ShopDetailContent.features(facilities).isEmpty)
+    }
+
+    /// お店からの案内は、空や「-」だけなら出さない。
+    @Test func shopMessageSkipsEmptyMemo() throws {
+        #expect(ShopDetailContent(shop: try makeDetailShop()).shopMessage == "ランチは 90 分でご案内しています。")
+        #expect(ShopDetailContent(shop: try makeDetailShop(["shop_detail_memo": "－"])).shopMessage == nil)
+    }
+
+    /// 詳細だけで使う項目が API の応答に無くても、デコードは失敗しない（一覧と地図は出せるため）。
+    @Test func missingDetailOnlyFieldsDoNotFailDecoding() throws {
+        let shop = try makeShop(id: "J1")
+
+        #expect(shop.stationName.isEmpty)
+        #expect(ShopDetailContent(shop: shop).features.isEmpty)
     }
 
     /// 店舗ページの URL が空なら、ボタンを出さないために nil になる。
@@ -95,12 +136,11 @@ struct ShopDetailContentTests {
         #expect(content.pageURL == nil)
     }
 
-    /// 「場所」の枠にだけ地図と経路を出し、「マップ」アプリの URL は Apple の unified Maps URLs の形で作る。
-    @Test func placeSectionHasLocationWithMapsURLs() throws {
+    /// 「マップ」アプリの URL は Apple の unified Maps URLs の形で作る。
+    @Test func locationHasMapsURLs() throws {
         let content = ShopDetailContent(shop: try makeDetailShop())
 
-        #expect(content.sections.filter { $0.location != nil }.map(\.title) == ["場所"])
-        let location = try #require(content.sections.first { $0.title == "場所" }?.location)
+        let location = try #require(content.location)
         #expect(location.latitude == 35.658)
         #expect(location.longitude == 139.7016)
         #expect(
@@ -122,53 +162,53 @@ struct ShopDetailContentTests {
     @Test func shopNameIsEncodedInPlaceURL() throws {
         let content = ShopDetailContent(shop: try makeDetailShop(["name": "焼鳥 & 酒 とり"]))
 
-        let location = try #require(content.sections[1].location)
+        let location = try #require(content.location)
         #expect(!location.placeURL.absoluteString.contains(" "))
         let place = try #require(URLComponents(url: location.placeURL, resolvingAgainstBaseURL: false))
         #expect(place.queryItems?.last == URLQueryItem(name: "name", value: "焼鳥 & 酒 とり"))
     }
 
-    /// 緯度経度が (0, 0) や範囲外なら、海の上の地図やでたらめな経路を出さないよう nil にする。
+    /// 緯度経度が (0, 0) や範囲外なら、海の上の地図やでたらめな経路を出さないよう nil にする。住所の行は残る。
     @Test(arguments: [(0.0, 0.0), (91.0, 139.7), (35.6, 181.0)])
     func invalidCoordinateHasNoLocation(latitude: Double, longitude: Double) throws {
         let content = ShopDetailContent(shop: try makeDetailShop(["lat": latitude, "lng": longitude]))
 
-        #expect(content.sections[1].title == "場所")
-        #expect(content.sections[1].location == nil)
-        // 地図が出なくても、住所とアクセスの行は残る。
-        #expect(content.sections[1].items.count == 2)
+        #expect(content.location == nil)
+        #expect(content.address == "東京都渋谷区道玄坂1-2-3")
     }
 
     /// 共有では、受け取った人が何の店か分かるように店名を添える。
     @Test func shareMessageIsShopName() throws {
-        let content = ShopDetailContent(shop: try makeDetailShop())
-
-        #expect(content.shareMessage == "炭火焼鳥 とりまる 渋谷店")
+        #expect(ShopDetailContent(shop: try makeDetailShop()).shareMessage == "炭火焼鳥 とりまる 渋谷店")
     }
 
     /// 詳細では、一覧で使う半角カナの `mobile_access` ではなく `access` を出す。
     @Test func accessUsesFullAccessText() throws {
-        let content = ShopDetailContent(shop: try makeDetailShop())
+        #expect(ShopDetailContent(shop: try makeDetailShop()).access == "渋谷駅ハチ公口より徒歩3分")
+    }
 
-        let place = try #require(content.sections.first { $0.title == "場所" })
-        #expect(place.items[1].value == "渋谷駅ハチ公口より徒歩3分")
-        #expect(place.items[1].value != "渋谷駅ﾊﾁ公口徒歩3分")
+    @Test func valuesAreTrimmed() throws {
+        #expect(ShopDetailContent(shop: try makeDetailShop(["close": "  日曜日\n"])).closedDays == "日曜日")
     }
 }
 
-/// 詳細画面のテスト用の店舗。`overrides` で一部の項目だけを差し替えた JSON をデコードして作る。
+/// 詳細のテスト用の店舗。`overrides` で一部の項目だけを差し替えた JSON をデコードして作る。
 /// 文字列に改行などを含めても壊れないよう、JSON は辞書から組み立てる。
 private func makeDetailShop(_ overrides: [String: Any] = [:]) throws -> Shop {
     var json: [String: Any] = [
         "id": "J000000001", "name": "炭火焼鳥 とりまる 渋谷店", "logo_image": "",
         "address": "東京都渋谷区道玄坂1-2-3", "lat": 35.658, "lng": 139.7016,
         "genre": ["name": "焼鳥", "catch": "朝引き鶏の焼鳥"],
-        "budget": ["name": "2001～3000円", "average": "2500円"],
+        "budget": ["name": "2001～3000円", "average": "ランチ 1000～1500円 ディナー 2500円"],
         "catch": "備長炭で焼く朝引き鶏",
         "access": "渋谷駅ハチ公口より徒歩3分", "mobile_access": "渋谷駅ﾊﾁ公口徒歩3分",
         "urls": ["pc": "https://www.hotpepper.jp/strJ000000001/"],
         "photo": ["pc": ["l": "https://imgfp.hotp.jp/large.jpg"], "mobile": ["l": "https://imgfp.hotp.jp/small.jpg"]],
         "open": "月～金: 17:00～23:00", "close": "年末年始",
+        "station_name": "渋谷", "lunch": "あり", "budget_memo": "お通し代 300円",
+        "shop_detail_memo": "ランチは 90 分でご案内しています。",
+        "non_smoking": "全面禁煙", "private_room": "なし", "card": "利用可",
+        "child": "お子様連れOK ：ベビーカー入店可", "wifi": "未確認", "free_drink": "あり ：2 時間制", "english": "なし",
     ]
     json.merge(overrides) { _, new in new }
     let data = try JSONSerialization.data(withJSONObject: json)

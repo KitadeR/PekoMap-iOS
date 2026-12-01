@@ -3,10 +3,8 @@ import SwiftUI
 /// 検索条件画面。現在地を取得し、検索半径を選んで地図の画面（検索結果）へ進む。
 struct SearchConditionView: View {
     @State private var viewModel = SearchConditionViewModel()
-    /// 画面の移動の履歴。検索条件 → 検索結果（`ShopSearchQuery`）→ 店舗詳細（`Shop`）の順に積む。
-    /// 検索結果への移動を `navigationDestination(item:)`、詳細への移動を `NavigationLink(value:)` と
-    /// 別々の仕組みで行うと、詳細に進んだときに検索条件画面まで戻ってしまった（シミュレータで確認）。
-    /// そのため、どちらも値を積む同じ仕組みにそろえる。
+    /// 画面の移動の履歴。検索結果（`ShopSearchQuery`）とジャンルを選ぶ画面を、値を積む同じ仕組みで扱う。
+    /// 店舗詳細は地図の画面の上のシートで出すので、ここには積まない。
     @State private var path = NavigationPath()
     /// 「もっと細かく」を開いているか。毎回は使わない条件なので、最初は閉じておき画面をすっきりさせる（#37 で決めた）。
     @State private var isShowingMoreFilters = false
@@ -36,11 +34,6 @@ struct SearchConditionView: View {
             .navigationTitle("お店を探す")
             .navigationDestination(for: ShopSearchQuery.self) { query in
                 ShopMapView(query: query)
-            }
-            // 地図の画面のカードの「詳しく」を押したときの移動先。SwiftUI は NavigationStack の根元に近い宣言を
-            // 使うので、地図の画面の中ではなくここで宣言する。
-            .navigationDestination(for: Shop.self) { shop in
-                ShopDetailView(shop: shop)
             }
             .navigationDestination(for: SearchConditionRoute.self) { route in
                 switch route {
