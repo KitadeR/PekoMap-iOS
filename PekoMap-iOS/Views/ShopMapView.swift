@@ -40,8 +40,9 @@ struct ShopMapView: View {
     @Environment(ShopImageLoader.self) private var imageLoader
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(query: ShopSearchQuery) {
-        let viewModel = ShopMapViewModel(query: query)
+    /// - Parameter initialShopID: 最初に下のカードで見せるお店。ホームの「近くの〇〇」で押したお店を出すのに使う。
+    init(query: ShopSearchQuery, initialShopID: String? = nil) {
+        let viewModel = ShopMapViewModel(query: query, initialShopID: initialShopID)
         let region = Self.region(for: query)
         _viewModel = State(initialValue: viewModel)
         _position = State(initialValue: .region(region))
@@ -255,7 +256,7 @@ struct ShopMapView: View {
 
     private var conditionSummary: some View {
         Button {
-            // 細かい条件は前の画面で選び直す（ホームの作り直し #47 までの間）。
+            // 細かい条件はホームの検索のシートで選び直す。ホームは選んだ条件を覚えているので、戻ってすぐ直せる。
             dismiss()
         } label: {
             HStack {
@@ -288,7 +289,7 @@ struct ShopMapView: View {
     private var conditionSubtitle: String {
         let query = viewModel.query
         var parts: [String] = []
-        if let genre = query.genre { parts.append(genre.name) }
+        parts += ShopGenre.all.filter { query.genres.contains($0) }.map(\.name)
         parts += ShopFeature.allCases.filter { query.features.contains($0) }.map(\.label)
         parts += DinnerBudget.allCases.filter { query.budgets.contains($0) }.map(\.label)
         return parts.isEmpty ? "条件なし" : parts.joined(separator: "・")
@@ -308,14 +309,9 @@ struct ShopMapView: View {
                     chipLabel("範囲 \(viewModel.query.range.label)", systemImage: "scope")
                 }
                 Menu {
-                    Picker("ジャンル", selection: genreBinding) {
-                        Text("指定しない").tag(ShopGenre?.none)
-                        ForEach(ShopGenre.all) { genre in
-                            Text(genre.name).tag(ShopGenre?.some(genre))
-                        }
-                    }
+                    genreMenu
                 } label: {
-                    chipLabel(viewModel.query.genre?.name ?? "ジャンル", systemImage: "fork.knife")
+                    chipLabel(genreChipTitle, systemImage: "fork.knife")
                 }
                 Menu {
                     budgetMenu
@@ -385,11 +381,38 @@ struct ShopMapView: View {
         )
     }
 
-    private var genreBinding: Binding<ShopGenre?> {
-        Binding(
-            get: { viewModel.query.genre },
-            set: { genre in Task { await viewModel.change(genre: genre) } }
-        )
+    /// ジャンルはホームの検索のシートと同じく、いくつでも選べる（選んだどれかに当てはまるお店が出る）。
+    @ViewBuilder
+    private var genreMenu: some View {
+        ForEach(ShopGenre.Category.allCases, id: \.self) { category in
+            Section(category.title) {
+                ForEach(ShopGenre.genres(in: category)) { genre in
+                    Button {
+                        Task { await viewModel.toggle(genre: genre) }
+                    } label: {
+                        if viewModel.query.genres.contains(genre) {
+                            Label(genre.name, systemImage: "checkmark")
+                        } else {
+                            Text(genre.name)
+                        }
+                    }
+                }
+            }
+        }
+        if !viewModel.query.genres.isEmpty {
+            Button("ジャンルを指定しない") {
+                Task { await viewModel.clearGenres() }
+            }
+        }
+    }
+
+    private var genreChipTitle: String {
+        let selected = ShopGenre.all.filter { viewModel.query.genres.contains($0) }
+        switch selected.count {
+        case 0: return "ジャンル"
+        case 1: return selected[0].name
+        default: return "ジャンル \(selected.count) つ"
+        }
     }
 
     // MARK: - 下のカード・一覧・案内

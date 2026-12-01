@@ -17,6 +17,16 @@ struct ShopMapViewModelTests {
         #expect(viewModel.shops.count == 20)
     }
 
+    /// ホームの「近くの〇〇」で押したお店があれば、そのお店のカードから見せる。
+    @Test func selectsTheInitialShopWhenItIsLoaded() async throws {
+        let searcher = FakeShopSearcher([.success(try makePage(start: 1, count: 20, total: 45))])
+        let viewModel = ShopMapViewModel(query: query, initialShopID: "J5", searcher: searcher)
+
+        await viewModel.loadIfNeeded()
+
+        #expect(viewModel.selectedShopID == "J5")
+    }
+
     /// 20 件読んだうち 9 件目までは、まだ次のページを読まない（残りが 10 件より多い）。
     @Test func doesNotPrefetchWhileManyShopsRemain() async throws {
         let searcher = FakeShopSearcher([.success(try makePage(start: 1, count: 20, total: 45))])

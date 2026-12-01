@@ -1,0 +1,128 @@
+import Foundation
+
+/// 検索のシートで選んでいる条件。現在地を足すと `ShopSearchQuery` になる。
+///
+/// ホームが持ち、アプリを開いている間だけ覚えておく（シートを閉じて開き直したときに選び直さなくて済むように）。
+/// アプリを閉じると消す。条件は時間帯や場所で変わるので、次に使うときに前の条件が残っていると邪魔になりやすいため。
+nonisolated struct SearchConditions: Hashable, Sendable {
+    /// 選んだジャンル。空で `isAnyGenre` も false なら、まだ選んでいない。
+    private(set) var genres: Set<ShopGenre> = []
+    /// 「なんでも」を選んだ。ジャンルを決めたくない人も、ジャンルを選ぶ手順を終えられるようにするため。
+    private(set) var isAnyGenre = false
+    /// 範囲は最初から 1km を選んだ状態にする（API の初期値も 1000m）。
+    var range: SearchRange = .m1000
+    private(set) var features: Set<ShopFeature> = []
+    private(set) var budgets: Set<DinnerBudget> = []
+
+    /// ジャンル（「なんでも」を含む）を選んだか。選ぶまで次の手順に進めない。
+    var hasChosenGenre: Bool { isAnyGenre || !genres.isEmpty }
+
+    /// 予算とこだわりのどちらかを選んでいるか。
+    var hasRefinements: Bool { !features.isEmpty || !budgets.isEmpty }
+
+    func isSelected(_ genre: ShopGenre) -> Bool { genres.contains(genre) }
+    func isSelected(_ feature: ShopFeature) -> Bool { features.contains(feature) }
+    func isSelected(_ budget: DinnerBudget) -> Bool { budgets.contains(budget) }
+
+    mutating func toggle(_ genre: ShopGenre) {
+        if genres.contains(genre) {
+            genres.remove(genre)
+        } else {
+            genres.insert(genre)
+            isAnyGenre = false
+        }
+    }
+
+    /// 「なんでも」を選ぶと、選んでいたジャンルは外す（両方を選んだ状態は意味が通らないため）。
+    mutating func toggleAnyGenre() {
+        isAnyGenre.toggle()
+        if isAnyGenre {
+            genres = []
+        }
+    }
+
+    mutating func toggle(_ feature: ShopFeature) {
+        if features.contains(feature) {
+            features.remove(feature)
+        } else {
+            features.insert(feature)
+        }
+    }
+
+    /// 予算の区切りを選ぶ・外す。API に渡せるコードの数を超える区切りは選べない（`DinnerBudget` のコメント）。
+    mutating func toggle(_ budget: DinnerBudget) {
+        if budgets.contains(budget) {
+            budgets.remove(budget)
+        } else if budget.canBeAdded(to: budgets) {
+            budgets.insert(budget)
+        }
+    }
+
+    mutating func clearBudgets() {
+        budgets = []
+    }
+
+    /// 「すべてクリア」。範囲は最初の 1km に戻す。
+    mutating func clearAll() {
+        self = SearchConditions()
+    }
+
+    /// 「細かい条件をクリア」。ジャンルと範囲は残す。
+    mutating func clearRefinements() {
+        features = []
+        budgets = []
+    }
+
+    func query(at coordinate: Coordinate) -> ShopSearchQuery {
+        ShopSearchQuery(
+            latitude: coordinate.latitude,
+            longitude: coordinate.longitude,
+            range: range,
+            genres: genres,
+            features: features,
+            budgets: budgets
+        )
+    }
+
+    // MARK: - 画面に出す言葉
+
+    /// 選んだジャンルの名前。画面の並び（`ShopGenre.all`）の順にする。
+    var genreSummary: String? {
+        if isAnyGenre { return "なんでも" }
+        let names = ShopGenre.all.filter { genres.contains($0) }.map(\.name)
+        return names.isEmpty ? nil : names.joined(separator: "、")
+    }
+
+    /// 選んだ予算とこだわり。何も選んでいなければ nil。
+    var refinementSummary: String? {
+        let parts =
+            DinnerBudget.allCases.filter { budgets.contains($0) }.map(\.label)
+            + ShopFeature.allCases.filter { features.contains($0) }.map(\.label)
+        return parts.isEmpty ? nil : parts.joined(separator: "、")
+    }
+
+    /// 見出しの下に出す、選んだものの一覧。何も選んでいなければ nil。
+    func summary(of group: ShopFeature.Group) -> String? {
+        let labels = ShopFeature.features(in: group).filter { features.contains($0) }.map(\.label)
+        return labels.isEmpty ? nil : labels.joined(separator: "、")
+    }
+
+    var budgetSummary: String? {
+        let labels = DinnerBudget.allCases.filter { budgets.contains($0) }.map(\.label)
+        return labels.isEmpty ? nil : labels.joined(separator: "、")
+    }
+}
+
+nonisolated extension SearchRange {
+    /// 画面に出す半径の表記。1000m 以上は km で書く。
+    var label: String {
+        meters < 1000 ? "\(meters)m" : "\(meters / 1000)km"
+    }
+
+    /// 歩いて何分くらいかの目安。不動産の広告の決まり（不動産の表示に関する公正競争規約施行規則）と同じく、
+    /// 80m を 1 分とし、1 分に満たない分は切り上げる。範囲は現在地からまっすぐ測った距離で、実際に歩く道のりは
+    /// これより長いので、画面では「約〇分〜」と書く。
+    var walkingMinutes: Int {
+        (meters + 79) / 80
+    }
+}

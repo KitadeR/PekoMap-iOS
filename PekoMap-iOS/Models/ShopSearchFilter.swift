@@ -53,56 +53,105 @@ nonisolated struct ShopGenre: Identifiable, Hashable, Sendable {
     }
 }
 
-/// 検索条件の「もっと細かく」で選ぶ、お店の特徴。どれも API では「1 を渡すと、その特徴があるお店だけに絞る」パラメータ。
+/// 検索条件の「絞り込み」で選ぶ、お店の特徴。どれも API では「1 を渡すと、その特徴があるお店だけに絞る」パラメータ。
 ///
 /// 画面の名前・API のパラメータ名・見出しの分け方を 1 か所にまとめ、画面とリクエストの組み立てで食い違わないようにする。
-/// 人数の条件（`party_capacity`）は「宴会収容人数」で、今その人数で入れるかは分からず、渋谷 1km で 4 人を指定しても
-/// 1,269 件中 1,083 件とほとんど絞れなかった（2026-11-28 に本物の API で確かめた）ので入れない。
+/// 入れる条件は、本物の API（渋谷・吉祥寺の 1km）で何件に絞れるかを測って決めた。入れていないもの：
+/// - オープンエア・ソムリエ・エンタメ設備・携帯OK は、どちらの場所でも 0 件しか返らなかった
+/// - 二次会・貸切・コース・ライブ・バンド演奏・TV は、前もって予定を立てて探すときの条件で、「その場ですぐ」に合わない
+/// - カード可は 8〜9 割のお店が当てはまり、ほとんど絞れない
+/// - 人数（`party_capacity`）は「宴会収容人数」で、今その人数で入れるかは分からない（4 人でも 1,269 件中 1,083 件）
 nonisolated enum ShopFeature: CaseIterable, Hashable, Sendable {
-    case privateRoom
-    case nonSmoking
-    case child
     case lunch
     case midnight
+    case midnightMeal
+    case privateRoom
+    case tatami
+    case nonSmoking
+    case child
+    case pet
+    case barrierFree
+    case wifi
+    case parking
+    case english
+    case nightView
+    case freeDrink
+    case freeFood
+    case sake
+    case shochu
+    case wine
+    case cocktail
 
-    /// 画面での見出し。「誰と行くか」「いつ行くか」で分け、使う人が自分の場面から選べるようにする。
+    /// 画面での見出し。使う人が自分の場面に関係ある見出しだけを開けるよう、場面で分ける。
     nonisolated enum Group: CaseIterable, Sendable {
-        case companion
         case time
+        case seat
+        case drink
 
         var title: String {
             switch self {
-            case .companion: "誰と行くか"
-            case .time: "いつ行くか"
+            case .time: "時間帯"
+            case .seat: "席・設備"
+            case .drink: "飲み放題・お酒"
             }
         }
     }
 
     var label: String {
         switch self {
-        case .privateRoom: "個室あり"
-        case .nonSmoking: "禁煙席あり"
-        case .child: "お子様連れOK"
         case .lunch: "ランチあり"
         case .midnight: "23時以降も営業"
+        case .midnightMeal: "23時以降も食事OK"
+        case .privateRoom: "個室あり"
+        case .tatami: "座敷あり"
+        case .nonSmoking: "禁煙席あり"
+        case .child: "お子様連れOK"
+        case .pet: "ペット可"
+        case .barrierFree: "バリアフリー"
+        case .wifi: "Wi-Fi あり"
+        case .parking: "駐車場あり"
+        case .english: "英語メニューあり"
+        case .nightView: "夜景がきれい"
+        case .freeDrink: "飲み放題"
+        case .freeFood: "食べ放題"
+        case .sake: "日本酒が充実"
+        case .shochu: "焼酎が充実"
+        case .wine: "ワインが充実"
+        case .cocktail: "カクテルが充実"
         }
     }
 
     /// 公式リファレンスのパラメータ名。
     var parameterName: String {
         switch self {
-        case .privateRoom: "private_room"
-        case .nonSmoking: "non_smoking"
-        case .child: "child"
         case .lunch: "lunch"
         case .midnight: "midnight"
+        case .midnightMeal: "midnight_meal"
+        case .privateRoom: "private_room"
+        case .tatami: "tatami"
+        case .nonSmoking: "non_smoking"
+        case .child: "child"
+        case .pet: "pet"
+        case .barrierFree: "barrier_free"
+        case .wifi: "wifi"
+        case .parking: "parking"
+        case .english: "english"
+        case .nightView: "night_view"
+        case .freeDrink: "free_drink"
+        case .freeFood: "free_food"
+        case .sake: "sake"
+        case .shochu: "shochu"
+        case .wine: "wine"
+        case .cocktail: "cocktail"
         }
     }
 
     var group: Group {
         switch self {
-        case .privateRoom, .nonSmoking, .child: .companion
-        case .lunch, .midnight: .time
+        case .lunch, .midnight, .midnightMeal: .time
+        case .privateRoom, .tatami, .nonSmoking, .child, .pet, .barrierFree, .wifi, .parking, .english, .nightView:
+            .seat
+        case .freeDrink, .freeFood, .sake, .shochu, .wine, .cocktail: .drink
         }
     }
 
