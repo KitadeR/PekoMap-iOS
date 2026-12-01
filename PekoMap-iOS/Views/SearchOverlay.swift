@@ -598,7 +598,9 @@ private struct SearchBottomBar: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
-                .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 14))
+                // 後ろはぼかして白っぽくしたホームなので、カードと同じ白い塗りだと枠が見えなくなる。まとめは押せない
+                // 情報なので、押せる白いカードとは違う灰色の塗りにして、どちらのモードでも枠が見えるようにする。
+                .background(Color(.tertiarySystemFill), in: .rect(cornerRadius: 14))
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
             HStack {

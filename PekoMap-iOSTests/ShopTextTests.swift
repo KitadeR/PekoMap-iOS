@@ -26,6 +26,20 @@ struct ShopTextTests {
         #expect(ShopText.access("  ") == nil)
     }
 
+    /// 記号だけのアクセス（本物の API にあった「-」「_」「＿」）は、空と同じく nil にする。
+    @Test func accessWithOnlySymbolsBecomesNil() {
+        #expect(ShopText.access("-") == nil)
+        #expect(ShopText.access("_") == nil)
+        #expect(ShopText.access(" ＿ ") == nil)
+        #expect(ShopText.access("－") == nil)
+    }
+
+    /// 短くても文字や数字があれば、お店が書いた情報として残す。
+    @Test func shortAccessWithLettersStays() {
+        #expect(ShopText.access("大阪駅") == "大阪駅")
+        #expect(ShopText.access("B1F") == "B1F")
+    }
+
     /// 2 つの時間帯がつながっている値は、切れ目で改行する。
     @Test func gluedTimeRangesAreSplit() {
         #expect(
