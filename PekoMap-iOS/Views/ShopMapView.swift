@@ -36,6 +36,11 @@ struct ShopMapView: View {
     /// 詳細の半分の高さのシートの上の端が、画面のどのあたりに来るか（上からの割合）。Apple HIG「Sheets」では
     /// 半分の高さ（medium）は「上まで広げた高さのおよそ半分」なので、画面の半分とみなす。
     private static let detailSheetTopRatio = 0.5
+    /// 地図の画面の上で開いた検索の画面で選んでいる条件。nil なら閉じている。開くたびに今の地図の条件から作り、
+    /// 「この条件で探す」を押すまでは地図の結果もホームの条件も変えない（× で閉じたら、今の結果のまま地図に戻る）。
+    @State private var searchDraft: SearchConditions?
+    /// 上の条件の枠が、検索の画面のカードに広がる動き（と、閉じるときに枠に戻る動き）を結びつける。
+    @Namespace private var searchMorph
     @Environment(\.dismiss) private var dismiss
     @Environment(ShopImageLoader.self) private var imageLoader
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -60,24 +65,41 @@ struct ShopMapView: View {
         // 位置を測って地図の範囲を変えるたびに部品の位置も動き、測り直しが止まらなくなった（CPU 100%）。
         // 重ねる形なら部品の位置は地図に左右されないので、測った位置から地図の範囲を一度で決められる。
         ZStack {
-            MapReader { proxy in
-                map
-                    .onAppear { mapProxy = proxy }
+            ZStack {
+                MapReader { proxy in
+                    map
+                        .onAppear { mapProxy = proxy }
+                }
+                VStack(spacing: 0) {
+                    topBar
+                        .onGeometryChange(for: Double.self) {
+                            $0.frame(in: .named(Self.screenSpace)).maxY
+                        } action: {
+                            topBarBottomY = $0
+                        }
+                    Spacer(minLength: 0)
+                    bottomArea
+                        .onGeometryChange(for: Double.self) {
+                            $0.frame(in: .named(Self.screenSpace)).minY
+                        } action: {
+                            bottomAreaTopY = $0
+                        }
+                }
             }
-            VStack(spacing: 0) {
-                topBar
-                    .onGeometryChange(for: Double.self) {
-                        $0.frame(in: .named(Self.screenSpace)).maxY
-                    } action: {
-                        topBarBottomY = $0
-                    }
-                Spacer(minLength: 0)
-                bottomArea
-                    .onGeometryChange(for: Double.self) {
-                        $0.frame(in: .named(Self.screenSpace)).minY
-                    } action: {
-                        bottomAreaTopY = $0
-                    }
+            // 検索の画面の後ろでは、ホームから開いたときと同じように地図をぼかして白っぽくする。地図は消さずに残し、
+            // 閉じたらどこに戻るかが分かるようにする。
+            .blur(radius: searchDraft == nil ? 0 : 18)
+            .overlay {
+                Color(.systemBackground)
+                    .opacity(searchDraft == nil ? 0 : 0.5)
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+            }
+            .allowsHitTesting(searchDraft == nil)
+            .accessibilityHidden(searchDraft != nil)
+            if searchDraft != nil {
+                searchOverlay
+                    .zIndex(1)
             }
         }
         // 画面の安全な範囲の大きさを測る。地図そのものを測ると、地図の範囲を変えるたびに地図の大きさも
@@ -262,8 +284,7 @@ struct ShopMapView: View {
 
     private var conditionSummary: some View {
         Button {
-            // 細かい条件はホームの検索のシートで選び直す。ホームは選んだ条件を覚えているので、戻ってすぐ直せる。
-            dismiss()
+            openSearch()
         } label: {
             HStack {
                 VStack(alignment: .leading, spacing: 0) {
@@ -285,11 +306,63 @@ struct ShopMapView: View {
             .padding(.vertical, 4)
             .frame(minHeight: Self.topControlHeight)
             .frame(maxWidth: .infinity)
+            // 検索の画面を開いている間は、枠はカードに変わって出ているので、文字だけ隠す。
+            .opacity(searchDraft == nil ? 1 : 0)
+            .background {
+                // この枠が、検索の画面のカードに変わる。ホームの検索バーと同じく、枠はカードと同じ色の不透明な白にする。
+                // 透けるガラスの枠だと、開くときは「ガラスが消えて白い箱が出る」、閉じるときは「白い箱がガラスに変わる」と
+                // 色の違う 2 つが入れ替わって見え、同じ箱が広がる・縮むようには見えなかったため。
+                // どちらか一方だけが画面にあるときに結びつくよう、開いている間は外す。
+                if searchDraft == nil {
+                    Capsule()
+                        .fill(Color(.secondarySystemGroupedBackground))
+                        .shadow(color: .black.opacity(0.12), radius: 10, y: 3)
+                        .matchedGeometryEffect(id: SearchOverlay.morphID, in: searchMorph)
+                }
+            }
             .contentShape(.capsule)
         }
         .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: .capsule)
         .accessibilityHint("条件を変えます")
+    }
+
+    // MARK: - 検索の画面（地図の上に重ねる）
+
+    /// 条件を直すときは、ホームに戻らずにこの画面の上で検索の画面を開く。地図で結果を見ながら条件を変えたい人が、
+    /// 画面を行き来せずに済むようにするため。部品はホームの検索の画面と同じものを使う。
+    private var searchOverlay: some View {
+        SearchOverlay(
+            conditions: Binding(
+                get: { searchDraft ?? SearchConditions(viewModel.query) },
+                set: { searchDraft = $0 }
+            ),
+            coordinate: Coordinate(latitude: viewModel.query.latitude, longitude: viewModel.query.longitude),
+            // どの条件を直したいかは人によって違うので、全部閉じた状態で開き、今の条件を一覧で見せる。
+            initialCard: nil,
+            morph: reduceMotion ? nil : searchMorph,
+            close: closeSearch
+        ) { _ in
+            guard let conditions = searchDraft else { return }
+            // 探すときは、地図の結果がすぐ入れ替わるので、カードを枠に戻す動きは見せずに閉じる（ホームと同じ）。
+            searchDraft = nil
+            Task { await viewModel.search(with: conditions) }
+        }
+    }
+
+    private var searchAnimation: Animation {
+        reduceMotion ? .easeInOut(duration: 0.2) : SearchOverlay.spring
+    }
+
+    private func openSearch() {
+        withAnimation(searchAnimation) {
+            searchDraft = SearchConditions(viewModel.query)
+        }
+    }
+
+    private func closeSearch() {
+        withAnimation(searchAnimation) {
+            searchDraft = nil
+        }
     }
 
     private var conditionSubtitle: String {

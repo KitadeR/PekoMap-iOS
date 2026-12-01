@@ -3,15 +3,16 @@ import SwiftUI
 
 /// 検索の条件を選ぶ画面。課題の「検索条件入力画面」にあたる（現在地からの範囲を指定する）。
 ///
-/// ホームの上に重ねて、画面全体に出す（後ろのホームはぼかして残し、どこから開いたかが分かるようにする）。
+/// ホームか地図の画面の上に重ねて、画面全体に出す（後ろの画面はぼかして残し、どこから開いたかが分かるようにする）。
 /// ジャンルと範囲だけを選んですぐ探せるようにし、予算とこだわりは「絞り込み」のカードを開いたときだけ見せる
 /// （よく使う条件を先に、細かい条件は使う人が開いたときだけ：Nielsen Norman Group「Progressive Disclosure」）。
 /// カードは開いているものだけ中身を出し、閉じたカードには今の値を出す。
 struct SearchOverlay: View {
     @Binding var conditions: SearchConditions
     let coordinate: Coordinate
-    /// 最初に開くカード。範囲の表示を押して開いたときは範囲から始める。
-    let initialCard: QuickCard
+    /// 最初に開くカード。範囲の表示を押して開いたときは範囲から始める。nil なら全部閉じた状態で始める
+    /// （地図の画面から開いたときは、どの条件を直したいかが人によって違うため）。
+    let initialCard: QuickCard?
     /// 検索バーと開いているカードを結びつける名前の空間。nil のときは結びつけない。
     let morph: Namespace.ID?
     let close: () -> Void
@@ -19,8 +20,8 @@ struct SearchOverlay: View {
 
     /// 検索バーと、開いているカードを結びつける名前。
     static let morphID = "searchCard"
-    /// 開く・閉じる・カードの伸び縮みの動き。少しだけはずむばねにする。
-    static let spring = Animation.spring(duration: 0.45, bounce: 0.12)
+    /// 開く・閉じる・カードの伸び縮みの動き。はずませない（はずむと、枠に戻りきる最後に箱がふわっと揺れて見えた）。
+    static let spring = Animation.spring(duration: 0.4, bounce: 0)
 
     /// カードの中身・上下のボタン・閉じたカードを出しているか。開くときは、検索バーが箱に広がってから少し遅れて出し、
     /// 閉じるときは先に消す（中身が広がる途中の箱からはみ出して見えないように）。
@@ -34,7 +35,7 @@ struct SearchOverlay: View {
     init(
         conditions: Binding<SearchConditions>,
         coordinate: Coordinate,
-        initialCard: QuickCard,
+        initialCard: QuickCard?,
         morph: Namespace.ID?,
         close: @escaping () -> Void,
         onSearch: @escaping (ShopSearchQuery) -> Void
@@ -72,9 +73,12 @@ struct SearchOverlay: View {
             withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .easeOut(duration: 0.22).delay(0.15)) {
                 isRevealed = true
             }
-            // 箱が広がり終わったら、検索バーとの結びつけを外す。
+            // 箱が広がり終わったら、検索バーとの結びつけを外す。全部閉じているときは 3 行をまとめた箱が消えるので、
+            // ぱっと消えないように少しかけて消す。
             try? await Task.sleep(for: .milliseconds(500))
-            isLinkedToSearchBar = false
+            withAnimation(.easeOut(duration: 0.2)) {
+                isLinkedToSearchBar = false
+            }
         }
     }
 
@@ -93,7 +97,8 @@ struct SearchOverlay: View {
     private var topBar: some View {
         HStack {
             // 閉じるだけの画面なので、閉じるボタンは左上に置く（Apple HIG「Sheets」）。
-            // 選んだ条件はホームが覚えているので、閉じても消えない。確認を出さないのはそのため。
+            // ホームから開いたときは、選んだ条件はホームが覚えているので、閉じても消えない。地図の画面から開いたときは、
+            // 閉じると今の結果の条件のまま地図に戻るだけで、選び直しは次に開いたときにすぐできる。確認を出さないのはそのため。
             Button(action: dismiss) {
                 Image(systemName: "xmark")
                     .font(.body.weight(.semibold))
@@ -117,31 +122,45 @@ struct SearchOverlay: View {
             ConditionCard(
                 title: "ジャンル", subtitle: "複数選べます", value: conditions.genreSummary,
                 isOpen: quickCard == .genre, isRevealed: isRevealed, morph: morphFor(.genre),
-                open: { open(.genre) }
+                toggle: { toggle(.genre) }
             ) {
                 GenreGrid(conditions: $conditions)
             }
             ConditionCard(
                 title: "範囲", subtitle: nil, value: rangeSummary,
                 isOpen: quickCard == .range, isRevealed: isRevealed, morph: morphFor(.range),
-                open: { open(.range) }
+                toggle: { toggle(.range) }
             ) {
                 RangePicker(range: $conditions.range, coordinate: coordinate)
             }
             ConditionCard(
                 title: "絞り込み", subtitle: "予算・こだわり", value: conditions.refinementSummary,
                 isOpen: quickCard == .refine, isRevealed: isRevealed, morph: morphFor(.refine),
-                open: { open(.refine) }
+                toggle: { toggle(.refine) }
             ) {
                 refineSections
             }
         }
+        .background { groupMorphBackground }
     }
 
     /// 開いているカードだけを検索バーと結びつける（検索バーはジャンルのカードに変わり、閉じるときは開いている
-    /// カードが検索バーに戻る）。
+    /// カードが検索バーに戻る）。全部閉じているときは、どの行とも結ばず、3 行をまとめた箱（`groupMorphBackground`）と結ぶ。
     private func morphFor(_ card: QuickCard) -> Namespace.ID? {
         quickCard == card && isLinkedToSearchBar ? morph : nil
+    }
+
+    /// 全部閉じているときに、検索バー（地図の画面では条件の枠）と結ぶ箱。3 行をまとめた大きさにする。
+    /// 1 行だけと結ぶと、枠と行がほぼ同じ大きさなので広がって見えず、白い帯が少しずれるだけに見えたため。
+    /// 箱が広がりきったら消し、3 行に分かれて見えるようにする（閉じるときは逆に、1 枚の箱に戻ってから縮む）。
+    @ViewBuilder
+    private var groupMorphBackground: some View {
+        if quickCard == nil, isLinkedToSearchBar, let morph {
+            RoundedRectangle(cornerRadius: 18)
+                .fill(Color(.secondarySystemGroupedBackground))
+                .shadow(color: .black.opacity(0.1), radius: 16, y: 6)
+                .matchedGeometryEffect(id: SearchOverlay.morphID, in: morph)
+        }
     }
 
     private var rangeSummary: String {
@@ -150,6 +169,14 @@ struct SearchOverlay: View {
 
     private func open(_ card: QuickCard) {
         withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : Self.spring) { quickCard = card }
+    }
+
+    /// 見出しを押したときは、閉じていれば開き、開いていれば閉じる。どれか 1 つを開いておく必要はないので、
+    /// 全部閉じて条件のまとめだけを見てから探すこともできる。
+    private func toggle(_ card: QuickCard) {
+        withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : Self.spring) {
+            quickCard = quickCard == card ? nil : card
+        }
     }
 
     // MARK: - 絞り込みの中身
@@ -248,7 +275,8 @@ enum QuickCard: Hashable {
 // MARK: - 部品
 
 /// 開いたカードと閉じたカード。開くと閉じるで別の部品に入れ替えず、同じ 1 つの箱の高さと角の丸みを伸び縮みさせる
-/// （入れ替えると、ぱっと切り替わって見えた）。閉じたカードは 1 行で今の値を出し、押すと開く。
+/// （入れ替えると、ぱっと切り替わって見えた）。閉じたカードは 1 行で今の値を出し、押すと開く。開いたカードは
+/// 見出しを押すと閉じる。
 /// 中身は、開くときは箱が広がってから少し遅れて出し、閉じるときは先に消す。
 private struct ConditionCard<Content: View>: View {
     let title: String
@@ -258,7 +286,7 @@ private struct ConditionCard<Content: View>: View {
     /// 中身を出しているか（`SearchOverlay.isRevealed`）。検索バーと結んでいるカードは、箱だけ先に出す。
     let isRevealed: Bool
     let morph: Namespace.ID?
-    let open: () -> Void
+    let toggle: () -> Void
     @ViewBuilder let content: () -> Content
 
     var body: some View {
@@ -277,7 +305,9 @@ private struct ConditionCard<Content: View>: View {
             }
         }
         .padding(.horizontal, 20)
-        .padding(.vertical, isOpen ? 20 : 0)
+        // 見出しは押せる高さ（44pt）を取るので、上の余白はその分だけ詰める。
+        .padding(.top, isOpen ? 14 : 0)
+        .padding(.bottom, isOpen ? 20 : 0)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
             let shape = RoundedRectangle(cornerRadius: isOpen ? 26 : 18)
@@ -298,8 +328,8 @@ private struct ConditionCard<Content: View>: View {
     /// 閉じた行の小さな見出しと、開いたカードの大きな見出しを重ね、片方ずつ出して入れ替える。
     private var header: some View {
         ZStack(alignment: .leading) {
-            Button(action: open) {
-                HStack {
+            Button(action: toggle) {
+                HStack(spacing: 8) {
                     Text(title)
                         .foregroundStyle(.secondary)
                     Spacer(minLength: 12)
@@ -307,6 +337,7 @@ private struct ConditionCard<Content: View>: View {
                         .fontWeight(.semibold)
                         .foregroundStyle(value == nil ? Color.secondary : Color.primary)
                         .lineLimit(1)
+                    chevron
                 }
                 .font(.subheadline)
                 .frame(minHeight: 56)
@@ -318,21 +349,41 @@ private struct ConditionCard<Content: View>: View {
             .allowsHitTesting(!isOpen)
             .accessibilityHidden(isOpen)
 
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(title)
-                    .font(.title2.bold())
-                if let subtitle {
-                    Text(subtitle)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+            Button(action: toggle) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(title)
+                        .font(.title2.bold())
+                    if let subtitle {
+                        Text(subtitle)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 12)
+                    chevron
                 }
+                .foregroundStyle(Color.primary)
+                // 見出しの文字は小さいが、押せる高さは 44pt 以上にする。
+                .frame(minHeight: 44)
+                .contentShape(.rect)
             }
-            .opacity(isOpen ? 1 : 0)
+            .buttonStyle(.plain)
             .accessibilityAddTraits(.isHeader)
+            .accessibilityHint("閉じます")
+            .opacity(isOpen ? 1 : 0)
+            .allowsHitTesting(isOpen)
             .accessibilityHidden(!isOpen)
         }
         // 開いたときは大きな見出しの高さだけにする（閉じた行の 56pt の高さを残すと、見出しの上下が空きすぎる）。
-        .frame(height: isOpen ? 32 : nil, alignment: .leading)
+        .frame(height: isOpen ? 44 : nil, alignment: .leading)
+    }
+
+    /// 開け閉めできることを示す矢印。開くと上向きに回し、押すと閉じることが分かるようにする。
+    private var chevron: some View {
+        Image(systemName: "chevron.down")
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(.secondary)
+            .rotationEffect(.degrees(isOpen ? 180 : 0))
+            .accessibilityHidden(true)
     }
 }
 
@@ -598,7 +649,7 @@ private struct SearchBottomBar: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
-                // 後ろはぼかして白っぽくしたホームなので、カードと同じ白い塗りだと枠が見えなくなる。まとめは押せない
+                // 後ろはぼかして白っぽくした画面なので、カードと同じ白い塗りだと枠が見えなくなる。まとめは押せない
                 // 情報なので、押せる白いカードとは違う灰色の塗りにして、どちらのモードでも枠が見えるようにする。
                 .background(Color(.tertiarySystemFill), in: .rect(cornerRadius: 14))
                 .transition(.move(edge: .bottom).combined(with: .opacity))

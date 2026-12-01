@@ -14,6 +14,18 @@ nonisolated struct SearchConditions: Hashable, Sendable {
     private(set) var features: Set<ShopFeature> = []
     private(set) var budgets: Set<DinnerBudget> = []
 
+    init() {}
+
+    /// 地図の画面で今出している条件から作る。地図の画面の上で検索の画面を開いたときに、今の結果の条件から選び直せるようにするため。
+    /// ジャンルで絞っていない地図は、ジャンルを決めないで探したものなので「なんでも」を選んだ状態にする。
+    init(_ query: ShopSearchQuery) {
+        genres = query.genres
+        isAnyGenre = query.genres.isEmpty
+        range = query.range
+        features = query.features
+        budgets = query.budgets
+    }
+
     /// ジャンル（「なんでも」を含む）を選んだか。選ぶまで次の手順に進めない。
     var hasChosenGenre: Bool { isAnyGenre || !genres.isEmpty }
 
@@ -87,6 +99,8 @@ nonisolated struct SearchConditions: Hashable, Sendable {
             isAnyGenre = newGenres.isEmpty
         case .budgets(let newBudgets):
             budgets = newBudgets
+        case .all(let conditions):
+            self = conditions
         }
     }
 
@@ -130,12 +144,13 @@ nonisolated struct SearchConditions: Hashable, Sendable {
     }
 }
 
-/// 地図の画面で使う人が変えた条件。地図の画面で変えられるのは、上のチップの範囲・ジャンル・予算と、
-/// 0 件のときの「〇km で探し直す」（範囲）だけなので、この 3 つにする。
+/// 地図の画面で使う人が変えた条件。上のチップの範囲・ジャンル・予算と、0 件のときの「〇km で探し直す」（範囲）は
+/// 変えたものだけを、地図の画面の上で開いた検索の画面で探し直したときは条件をまるごと知らせる。
 nonisolated enum MapConditionChange: Equatable, Sendable {
     case range(SearchRange)
     case genres(Set<ShopGenre>)
     case budgets(Set<DinnerBudget>)
+    case all(SearchConditions)
 }
 
 nonisolated extension SearchRange {

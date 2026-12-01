@@ -250,6 +250,16 @@ final class ShopMapViewModel {
         await research(next, change: .budgets([]))
     }
 
+    /// 地図の画面の上で開いた検索の画面の「この条件で探す」。現在地は今の地図のまま、条件だけを入れ替えて探し直す。
+    func search(with conditions: SearchConditions) async {
+        var next = query
+        next.range = conditions.range
+        next.genres = conditions.genres
+        next.features = conditions.features
+        next.budgets = conditions.budgets
+        await research(next, change: .all(conditions))
+    }
+
     /// 新しい条件で探し直し、変えた条件をホームに知らせる。同じ条件のまま（すでに選んでいるものを選び直した）なら、
     /// 探し直さず知らせもしない。知らせるのは読み込みの前にする（読み込みに失敗しても、変えた条件は使う人が選んだもの）。
     private func research(_ next: ShopSearchQuery, change: MapConditionChange) async {
