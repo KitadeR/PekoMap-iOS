@@ -197,4 +197,50 @@ struct ShopMapViewModelTests {
         #expect(viewModel.query.budgets == [.upTo3000, .upTo4000])
         #expect(searcher.queries.count == 3)
     }
+
+    // MARK: - 変えた条件をホームに知らせる（#54）
+
+    /// チップで範囲・ジャンル・予算を変えると、変えた条件だけをホームに知らせる。
+    @Test func tellsHomeWhatTheUserChanged() async throws {
+        let genre = try #require(ShopGenre.all.first)
+        let searcher = FakeShopSearcher(
+            (0..<4).map { _ in .success(ShopSearchResult(totalCount: 1, start: 1, shops: [])) })
+        var changes: [MapConditionChange] = []
+        let viewModel = ShopMapViewModel(query: query, searcher: searcher) { changes.append($0) }
+        await viewModel.loadIfNeeded()
+
+        await viewModel.change(range: .m2000)
+        await viewModel.toggle(genre: genre)
+        await viewModel.toggle(budget: .upTo3000)
+
+        #expect(changes == [.range(.m2000), .genres([genre]), .budgets([.upTo3000])])
+    }
+
+    /// 画面を開いて読み込んだだけ・今と同じ範囲を選び直しただけのときは知らせない（ホームの条件を上書きしない）。
+    @Test func doesNotTellHomeWhenNothingChanged() async throws {
+        let searcher = FakeShopSearcher([.success(try makePage(start: 1, count: 5, total: 5))])
+        var changes: [MapConditionChange] = []
+        let viewModel = ShopMapViewModel(query: query, searcher: searcher) { changes.append($0) }
+
+        await viewModel.loadIfNeeded()
+        await viewModel.change(range: .m1000)
+
+        #expect(changes.isEmpty)
+        #expect(searcher.queries.count == 1)
+    }
+
+    /// 0 件のときの「〇km で探し直す」で広げた範囲も知らせる。
+    @Test func tellsHomeTheWiderRange() async throws {
+        let searcher = FakeShopSearcher([
+            .success(try makePage(start: 1, count: 0, total: 0)),
+            .success(try makePage(start: 1, count: 5, total: 5)),
+        ])
+        var changes: [MapConditionChange] = []
+        let viewModel = ShopMapViewModel(query: query, searcher: searcher) { changes.append($0) }
+        await viewModel.loadIfNeeded()
+
+        await viewModel.searchWider()
+
+        #expect(changes == [.range(.m2000)])
+    }
 }

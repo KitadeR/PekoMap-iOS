@@ -47,7 +47,10 @@ struct HomeView: View {
             }
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: MapRoute.self) { route in
-                ShopMapView(query: route.query, initialShopID: route.initialShopID)
+                // 地図の画面で変えた条件をホームの条件に戻し、次に検索の画面を開いたときに続きから選べるようにする。
+                ShopMapView(query: route.query, initialShopID: route.initialShopID) { change in
+                    viewModel.conditions.apply(change)
+                }
             }
             // 表示時に加えて、許可の状態が変わったとき（ダイアログの回答・設定アプリから戻った）にも呼ばれる。
             .task(id: viewModel.locationAuthorization) {

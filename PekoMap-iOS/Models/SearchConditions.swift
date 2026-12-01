@@ -73,6 +73,23 @@ nonisolated struct SearchConditions: Hashable, Sendable {
         budgets = []
     }
 
+    /// 地図の画面で変えた条件を取り込む。次に検索の画面を開いたとき、さっき見つかった条件から続けられるようにするため。
+    ///
+    /// 変わった条件だけを書き換え、ほかは残す（地図の画面で何も変えずに戻ったときに、ホームで選んでいた条件を
+    /// 地図の画面の条件で上書きしないように）。ジャンルを全部外したときは、ジャンルを決めないで探した
+    /// ことになるので「なんでも」を選んだ状態にする（選ぶ前の状態に戻すと、次へ進めなくなるため）。
+    mutating func apply(_ change: MapConditionChange) {
+        switch change {
+        case .range(let newRange):
+            range = newRange
+        case .genres(let newGenres):
+            genres = newGenres
+            isAnyGenre = newGenres.isEmpty
+        case .budgets(let newBudgets):
+            budgets = newBudgets
+        }
+    }
+
     func query(at coordinate: Coordinate) -> ShopSearchQuery {
         ShopSearchQuery(
             latitude: coordinate.latitude,
@@ -111,6 +128,14 @@ nonisolated struct SearchConditions: Hashable, Sendable {
         let labels = DinnerBudget.allCases.filter { budgets.contains($0) }.map(\.label)
         return labels.isEmpty ? nil : labels.joined(separator: "、")
     }
+}
+
+/// 地図の画面で使う人が変えた条件。地図の画面で変えられるのは、上のチップの範囲・ジャンル・予算と、
+/// 0 件のときの「〇km で探し直す」（範囲）だけなので、この 3 つにする。
+nonisolated enum MapConditionChange: Equatable, Sendable {
+    case range(SearchRange)
+    case genres(Set<ShopGenre>)
+    case budgets(Set<DinnerBudget>)
 }
 
 nonisolated extension SearchRange {

@@ -95,6 +95,36 @@ struct SearchConditionsTests {
         #expect(query.features == [.lunch])
     }
 
+    /// 地図の画面で変えた条件は、その条件だけを書き換え、ほかの条件（こだわりなど）は残す。
+    @Test func applyingAMapChangeKeepsTheOtherConditions() throws {
+        var conditions = SearchConditions()
+        conditions.toggle(try genre("和食"))
+        conditions.toggle(ShopFeature.privateRoom)
+
+        conditions.apply(.range(.m2000))
+        conditions.apply(.budgets([.upTo3000]))
+
+        #expect(conditions.range == .m2000)
+        #expect(conditions.budgets == [.upTo3000])
+        #expect(conditions.genreSummary == "和食")
+        #expect(conditions.isSelected(ShopFeature.privateRoom))
+
+        conditions.apply(.genres([try genre("洋食"), try genre("和食")]))
+
+        #expect(conditions.genreSummary == "和食、洋食")
+    }
+
+    /// 地図の画面でジャンルを全部外したら「なんでも」にする（選ぶ前に戻すと、検索の画面で次へ進めなくなるため）。
+    @Test func clearingGenresOnTheMapMeansAnyGenre() throws {
+        var conditions = SearchConditions()
+        conditions.toggle(try genre("和食"))
+
+        conditions.apply(.genres([]))
+
+        #expect(conditions.hasChosenGenre)
+        #expect(conditions.genreSummary == "なんでも")
+    }
+
     /// 歩いて何分かは 80m を 1 分とし、端数は切り上げる。
     @Test func walkingMinutesRoundUpAt80MetersPerMinute() {
         #expect(SearchRange.allCases.map(\.walkingMinutes) == [4, 7, 13, 25, 38])
