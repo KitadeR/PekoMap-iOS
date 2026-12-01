@@ -277,9 +277,43 @@ struct ShopMapView: View {
                 conditionSummary
             }
             chips
+            if let message = viewModel.list.lunchNoticeMessage {
+                lunchNotice(message)
+            }
         }
         .padding(.horizontal, 16)
         .padding(.top, 8)
+        .animation(motion, value: viewModel.list.lunchNoticeMessage)
+    }
+
+    /// ランチの予算に合うと分かるお店が 1 軒も無いときの案内。並びが選ぶ前と同じになり、チップが効いていないように
+    /// 見えるのを防ぐ。ふだんは一覧を開かずに地図を見るので、チップのすぐ下に出す。状態の説明なので出したままにし
+    /// （一瞬で消えると見落とし、あとで理由が分からないため）、地図を広く見たい人はタップで閉じられる。
+    private func lunchNotice(_ message: String) -> some View {
+        Button {
+            withAnimation(motion) { viewModel.list.dismissLunchNotice() }
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "info.circle")
+                    .accessibilityHidden(true)
+                Text(message)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "xmark")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+            }
+            .font(.caption)
+            .foregroundStyle(Color.primary)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .frame(minHeight: 44)
+            .glassEffect(.regular, in: .capsule)
+            .contentShape(.capsule)
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("案内を閉じます")
+        .transition(.opacity)
     }
 
     private var conditionSummary: some View {
@@ -370,7 +404,10 @@ struct ShopMapView: View {
         var parts: [String] = []
         parts += ShopGenre.all.filter { query.genres.contains($0) }.map(\.name)
         parts += ShopFeature.allCases.filter { query.features.contains($0) }.map(\.label)
-        parts += DinnerBudget.allCases.filter { query.budgets.contains($0) }.map(\.label)
+        if let lunch = query.lunchBudget {
+            parts.append(lunch.summaryLabel)
+        }
+        parts += DinnerBudget.allCases.filter { query.budgets.contains($0) }.map(\.summaryLabel)
         return parts.isEmpty ? "条件なし" : parts.joined(separator: "・")
     }
 
@@ -392,6 +429,7 @@ struct ShopMapView: View {
                 } label: {
                     chipLabel(genreChipTitle, systemImage: "fork.knife")
                 }
+                // 予算はランチか夜のどちらか一方なので、チップは 1 つにして、メニューの中で選ぶ（`SearchConditions.select(lunch:)`）。
                 Menu {
                     budgetMenu
                 } label: {
@@ -409,7 +447,20 @@ struct ShopMapView: View {
 
     @ViewBuilder
     private var budgetMenu: some View {
-        Section("夜の予算（2 つまで）") {
+        Section("ランチ（いくらまで）") {
+            ForEach(LunchBudget.allCases, id: \.self) { budget in
+                Button {
+                    Task { await viewModel.select(lunchBudget: budget) }
+                } label: {
+                    if viewModel.query.lunchBudget == budget {
+                        Label(budget.label, systemImage: "checkmark")
+                    } else {
+                        Text(budget.label)
+                    }
+                }
+            }
+        }
+        Section("ディナー（2 つまで）") {
             ForEach(DinnerBudget.allCases, id: \.self) { budget in
                 let isSelected = viewModel.query.budgets.contains(budget)
                 Button {
@@ -425,7 +476,11 @@ struct ShopMapView: View {
                 .disabled(!isSelected && !budget.canBeAdded(to: viewModel.query.budgets))
             }
         }
-        if !viewModel.query.budgets.isEmpty {
+        if viewModel.query.lunchBudget != nil {
+            Button("予算を指定しない") {
+                Task { await viewModel.select(lunchBudget: nil) }
+            }
+        } else if !viewModel.query.budgets.isEmpty {
             Button("予算を指定しない") {
                 Task { await viewModel.clearBudgets() }
             }
@@ -433,11 +488,14 @@ struct ShopMapView: View {
     }
 
     private var budgetChipTitle: String {
+        if let lunch = viewModel.query.lunchBudget {
+            return lunch.chipLabel
+        }
         let selected = DinnerBudget.allCases.filter { viewModel.query.budgets.contains($0) }
         switch selected.count {
         case 0: return "予算"
-        case 1: return selected[0].label
-        default: return "予算 \(selected.count) つ"
+        case 1: return selected[0].summaryLabel
+        default: return "ディナー \(selected.count) つ"
         }
     }
 

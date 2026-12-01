@@ -59,39 +59,8 @@ nonisolated enum ShopText {
     }
 
     /// 平均予算の文から、ランチの値段を「¥1,000〜1,500」の形で取り出す。読み取れなければ nil。
-    ///
-    /// ランチの値段は API の決まった項目に無く、お店が書く平均予算の文（`budget.average`）にだけある。書き方は
-    /// お店ごとに違う（「ランチ2000円、ディナー4000円」「【ランチ】4000円～4999円」「1200円(ランチ平均）」など）。
-    /// 本物の API の 600 件では、ランチをしているお店の 43% にだけ書いてあった（2026-11-30）。読み取れない店は
-    /// 値段を出さない（一覧・カードには分かる情報だけを出す、と決めたため）。
+    /// 読み取れない店は値段を出さない（一覧・カードには分かる情報だけを出す、と決めたため）。読み方は `LunchPrice`。
     static func lunchPrice(_ average: String) -> String? {
-        // 全角の数字・「～」を半角にそろえ、桁区切りのカンマを外してから読む。
-        let text = average.precomposedStringWithCompatibilityMapping.replacingOccurrences(of: ",", with: "")
-        let after = /ランチ[^0-9]{0,8}(\d{3,5})円?(?:\s*[~〜\-－]\s*(\d{3,5}))?(\s*円?\s*[~〜])?/
-        let before = /(\d{3,5})円?(?:\s*[~〜\-－]\s*(\d{3,5}))?円?\s*[（(]?\s*ランチ/
-        let low: Int
-        var high: Int?
-        var isOpenEnded = false
-        if let match = text.firstMatch(of: after), let value = Int(match.output.1) {
-            low = value
-            high = match.output.2.flatMap { Int($0) }
-            isOpenEnded = high == nil && match.output.3 != nil
-        } else if let match = text.firstMatch(of: before), let value = Int(match.output.1) {
-            low = value
-            high = match.output.2.flatMap { Int($0) }
-        } else {
-            return nil
-        }
-        // 「ランチ営業 11 時から」のような、値段ではない数字を拾わないよう、ランチとしてありえる金額だけにする。
-        guard (200...20_000).contains(low) else { return nil }
-        if let high, high > low {
-            return "¥\(yen(low))〜\(yen(high))"
-        }
-        return isOpenEnded ? "¥\(yen(low))〜" : "¥\(yen(low))"
-    }
-
-    /// 金額の桁区切り。端末の言語の設定で書き方が変わらないよう、日本の書き方に固定する。
-    private static func yen(_ value: Int) -> String {
-        value.formatted(.number.grouping(.automatic).locale(Locale(identifier: "ja_JP")))
+        LunchPrice(average: average)?.label
     }
 }

@@ -23,6 +23,21 @@ struct ShopListView: View {
             ContentUnavailableView("お店がありません", systemImage: "fork.knife")
         case .loaded(let shops, _, let more):
             List {
+                // 地図の画面のチップの下と同じ案内。一覧を開いたときにも、並びが変わらない理由が分かるようにする。
+                if let message = viewModel.lunchNoticeMessage {
+                    Button {
+                        viewModel.dismissLunchNotice()
+                    } label: {
+                        Label(message, systemImage: "info.circle")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("案内を閉じます")
+                    .listRowSeparator(.hidden)
+                }
                 ForEach(shops) { shop in
                     Button {
                         onSelect(shop)

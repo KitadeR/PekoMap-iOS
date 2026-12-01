@@ -195,6 +195,9 @@ nonisolated enum DinnerBudget: CaseIterable, Hashable, Sendable {
         }
     }
 
+    /// 条件のまとめに出す名前。ランチの予算と見分けられるよう「ディナー」を付ける。
+    var summaryLabel: String { "ディナー \(label)" }
+
     /// API に渡せるコードの数の上限（公式リファレンス）。
     static let maxCodeCount = 2
 

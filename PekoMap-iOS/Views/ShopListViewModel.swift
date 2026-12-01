@@ -67,9 +67,17 @@ final class ShopListViewModel {
     private(set) var query: ShopSearchQuery
     private(set) var state: State = .loading
 
+    /// ランチの予算を選んでいて、合うと分かるお店が 1 軒も無いときの案内を、使う人が閉じたか。
+    private(set) var isLunchNoticeDismissed = false
+
     @ObservationIgnored private let searcher: any ShopSearching
     /// 1 ページ目の読み込み中か。`.task` は画面に戻るたびに呼ばれるので、読み込みを重ねないために持つ。
     @ObservationIgnored private var isLoadingFirstPage = false
+    /// API が返した順（近い順）のままのお店。ランチの予算で並べ替えたり、合わないお店を除いたりしても、次のページを
+    /// 何件目から読むかは API の件数で数える必要があるので、並べ替える前のものを持っておく。
+    @ObservationIgnored private var loadedShops: [Shop] = []
+    /// 予算に合うと分かったお店の数（`LunchOrdering`）。
+    @ObservationIgnored private var lunchMatchCount = 0
 
     init(query: ShopSearchQuery, searcher: any ShopSearching = HotPepperAPIClient()) {
         self.query = query
@@ -84,10 +92,11 @@ final class ShopListViewModel {
         defer { isLoadingFirstPage = false }
         do {
             let result = try await searcher.searchShops(firstPageQuery)
+            loadedShops = result.shops
             state =
                 result.shops.isEmpty
                 ? .empty
-                : .loaded(shops: result.shops, totalCount: result.totalCount, more: Self.more(after: result))
+                : .loaded(shops: orderedShops(), totalCount: result.totalCount, more: Self.more(after: result))
         } catch is CancellationError {
             // 画面を閉じて止まっただけなので、エラーとして出さない。`.loading` のまま残し、次に開いたら読み直す。
         } catch {
@@ -135,8 +144,33 @@ final class ShopListViewModel {
     func research(with newQuery: ShopSearchQuery) async {
         guard newQuery != query else { return }
         query = newQuery
+        isLunchNoticeDismissed = false
         state = .loading
         await loadIfNeeded()
+    }
+
+    /// ランチの予算を変える。API には渡さない条件なので読み直さず、読み込んだお店を並べ直すだけにする（通信を増やさず、
+    /// すぐ結果が変わるようにするため）。
+    func setLunchBudget(_ budget: LunchBudget?) {
+        guard budget != query.lunchBudget else { return }
+        query.lunchBudget = budget
+        isLunchNoticeDismissed = false
+        if case .loaded(_, let totalCount, let more) = state {
+            state = .loaded(shops: orderedShops(), totalCount: totalCount, more: more)
+        }
+    }
+
+    /// ランチの予算を選んでいて、合うと分かるお店が 1 軒も無く、まだ閉じていないときに案内を出す。
+    /// 次のページで合うお店が見つかったら消える。
+    var lunchNoticeMessage: String? {
+        guard case .loaded = state, let budget = query.lunchBudget, lunchMatchCount == 0, !isLunchNoticeDismissed
+        else { return nil }
+        return budget.noMatchMessage
+    }
+
+    /// 案内をタップしたとき。条件を変えるまでは出さない。
+    func dismissLunchNotice() {
+        isLunchNoticeDismissed = true
     }
 
     /// 一覧の一番下が見えたとき、と 2 ページ目以降の「もう一度読み込む」で呼ぶ。
@@ -152,20 +186,34 @@ final class ShopListViewModel {
         state = .loaded(shops: shops, totalCount: totalCount, more: .loading)
 
         var next = firstPageQuery
-        next.start = shops.count + 1
+        next.start = loadedShops.count + 1
         do {
             let result = try await searcher.searchShops(next)
             // ページの間にお店の並びが変わると、同じ店が 2 回返ることがある。一覧は店の ID で行を区別するので、
             // 重ねて出さないよう、すでにある店は足さない。
-            let knownIDs = Set(shops.map(\.id))
-            let added = result.shops.filter { !knownIDs.contains($0.id) }
-            state = .loaded(shops: shops + added, totalCount: result.totalCount, more: Self.more(after: result))
+            let knownIDs = Set(loadedShops.map(\.id))
+            loadedShops += result.shops.filter { !knownIDs.contains($0.id) }
+            // 足したお店も含めて、同じ決まりで並べ直す（ランチをしていないお店がいちばん下に来るように）。
+            state = .loaded(shops: orderedShops(), totalCount: result.totalCount, more: Self.more(after: result))
         } catch is CancellationError {
             // 一覧の一番下が画面から外れて止まっただけ。次に見えたらまた読むよう、読み込み前の状態に戻す。
             state = .loaded(shops: shops, totalCount: totalCount, more: more)
         } catch {
             state = .loaded(shops: shops, totalCount: totalCount, more: .failed(LoadError(error)))
         }
+    }
+
+    /// 画面に出す順。ランチの予算を選んでいなければ API の順（近い順）のまま。
+    private func orderedShops() -> [Shop] {
+        guard let budget = query.lunchBudget else {
+            lunchMatchCount = 0
+            return loadedShops
+        }
+        let result = LunchOrdering.order(loadedShops, by: budget)
+        lunchMatchCount = result.matchCount
+        // 読み込んだお店が全部「予算に合わない」と分かるお店だったときは、何も出ないより近い順で出す
+        // （合うお店が無いので、案内も出る）。
+        return result.shops.isEmpty ? loadedShops : result.shops
     }
 
     private var firstPageQuery: ShopSearchQuery {
