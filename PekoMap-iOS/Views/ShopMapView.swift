@@ -8,18 +8,34 @@ import SwiftUI
 struct ShopMapView: View {
     @State private var viewModel: ShopMapViewModel
     @State private var position: MapCameraPosition
-    /// 今見えている地図の範囲。カードを替えたときに、縮尺を変えずに真ん中だけ動かすために持つ。
+    /// 今見えている地図の範囲。縮尺からピンの大きさを決めるのに使う。
     @State private var visibleRegion: MKCoordinateRegion
     @State private var isShowingList = false
+    /// 地図の上の点と緯度経度を変換する。ピンを画面のどの高さに置くかから、地図の真ん中を決めるのに使う。
+    @State private var mapProxy: MapProxy?
+    /// 今のカメラ。地図を動かすときに、高さ（縮尺）と向きを変えないために持つ。
+    @State private var currentCamera: MapCamera?
+    /// カメラの真ん中が画面に出ている高さ（画面全体の座標）と、緯度 1 度あたりの pt（`measureMapScale`）。
+    @State private var cameraCenterGlobalY: Double?
+    @State private var pointsPerLatitudeDegree: Double?
+    /// 詳細のシートで見ているお店。nil ならシートを閉じている。
+    @State private var detailShop: Shop?
+    /// カードから詳細のシートへ広がる動き（zoom）で、どのカードから広げるかを結びつける。
+    @Namespace private var detailTransition
     /// 地図の縦の大きさ（pt）。お店どうしが画面の上でどれだけ離れているかを測るのに使う。
     @State private var mapHeight: Double = 0
     /// 地図・上の部品・下の部品・クレジットの、画面の上での位置（pt）。地図の安全な範囲（Apple のロゴの置き場所と
     /// 真ん中）と、カードで隠れない真ん中を決めるのに使う。どれも下の名前の座標で測る。
     @State private var mapFrame: CGRect = .zero
+    /// 同じ範囲を画面全体の座標で測ったもの。地図の点の変換（global）と合わせるのに使う。
+    @State private var mapFrameInGlobal: CGRect = .zero
     @State private var topBarBottomY: Double = 0
     @State private var bottomAreaTopY: Double = 0
     @State private var attributionAnchorTopY: Double = 0
     private static let screenSpace = "ShopMapView.screen"
+    /// 詳細の半分の高さのシートの上の端が、画面のどのあたりに来るか（上からの割合）。Apple HIG「Sheets」では
+    /// 半分の高さ（medium）は「上まで広げた高さのおよそ半分」なので、画面の半分とみなす。
+    private static let detailSheetTopRatio = 0.5
     @Environment(\.dismiss) private var dismiss
     @Environment(ShopImageLoader.self) private var imageLoader
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -37,7 +53,10 @@ struct ShopMapView: View {
         // 位置を測って地図の範囲を変えるたびに部品の位置も動き、測り直しが止まらなくなった（CPU 100%）。
         // 重ねる形なら部品の位置は地図に左右されないので、測った位置から地図の範囲を一度で決められる。
         ZStack {
-            map
+            MapReader { proxy in
+                map
+                    .onAppear { mapProxy = proxy }
+            }
             VStack(spacing: 0) {
                 topBar
                     .onGeometryChange(for: Double.self) {
@@ -63,11 +82,18 @@ struct ShopMapView: View {
                 } action: {
                     mapFrame = $0
                 }
+                .onGeometryChange(for: CGRect.self) {
+                    $0.frame(in: .global)
+                } action: {
+                    mapFrameInGlobal = $0
+                }
         }
         .coordinateSpace(.named(Self.screenSpace))
         // 地図を画面いっぱいに出すため、ナビゲーションバーは隠し、戻るボタンは自分で置く。
         .toolbar(.hidden, for: .navigationBar)
         .sheet(isPresented: $isShowingList) { listSheet }
+        // 閉じたら、お店のピンをカードの上に戻す。閉じる動きの途中で地図を動かしても効かなかったので、閉じ終わってから動かす。
+        .sheet(item: $detailShop, onDismiss: moveCameraToSelectedShop) { shop in detailSheet(shop) }
         // 画面が消えたら SwiftUI が自動で止める。止めたことはエラーとして出さない（ViewModel 側で扱う）。
         .task { await viewModel.loadIfNeeded() }
         .onChange(of: viewModel.selectedShopID) { _, _ in
@@ -75,6 +101,11 @@ struct ShopMapView: View {
             // 近い 2 軒では見ているお店のピンを優先して大きくするので、選び直したら見せ方も決め直す。
             withAnimation(motion) { updatePinStyles() }
             Task { await viewModel.selectionDidChange() }
+        }
+        // 詳細を開いたら、お店のピンがシートの上の見える範囲に来るように動かす。半分の高さのシートで、お店の場所を
+        // 地図で見たまま情報を読めるようにするため。
+        .onChange(of: detailShop?.id) { _, id in
+            if id != nil { moveCameraToSelectedShop() }
         }
         .onChange(of: viewModel.shops.count) { _, _ in
             // 読み込み直したときにも、ピンの見せ方を決め直す（地図を動かさなくてもピンの大きさが決まるように）。
@@ -112,6 +143,8 @@ struct ShopMapView: View {
         // 動かしている間も呼ばれる。ピンの大きさを指の動きに合わせてなめらかに変えるため。
         .onMapCameraChange(frequency: .continuous) { context in
             visibleRegion = context.region
+            currentCamera = context.camera
+            measureMapScale(camera: context.camera)
             withAnimation(motion) { updatePinStyles() }
         }
         .onGeometryChange(for: Double.self) { proxy in
@@ -134,6 +167,19 @@ struct ShopMapView: View {
         }
     }
 
+    /// カメラの真ん中が画面に出ている高さと、緯度 1 度が何 pt か を測っておく。詳細のシートを出している間は地図の点の
+    /// 変換ができなかったので、地図が動くたびに測っておき、地図を動かすときはこの値を使う。
+    /// 緯度の向きを画面の縦とみなすので、地図を回しているときは少しずれる（回転は使う人がしたときだけ）。
+    private func measureMapScale(camera: MapCamera) {
+        guard let proxy = mapProxy else { return }
+        let center = camera.centerCoordinate
+        let north = CLLocationCoordinate2D(latitude: center.latitude + 0.001, longitude: center.longitude)
+        guard let centerPoint = proxy.convert(center, to: .global), let northPoint = proxy.convert(north, to: .global)
+        else { return }
+        cameraCenterGlobalY = centerPoint.y
+        pointsPerLatitudeDegree = (centerPoint.y - northPoint.y) / 0.001
+    }
+
     private func updatePinStyles() {
         viewModel.cameraDidChange(latitudeDelta: visibleRegion.span.latitudeDelta, mapHeight: mapHeight)
     }
@@ -152,29 +198,48 @@ struct ShopMapView: View {
 
     private func moveCameraToSelectedShop() {
         guard let shop = viewModel.selectedShop else { return }
-        // 縮尺は今のまま、真ん中だけをお店に合わせる。地図は画面の下までを「見えている範囲」として真ん中に
-        // 合わせるので、カードで隠れないよう、カードの高さの半分だけお店を上に寄せる。
-        var center = shop.coordinate
-        if mapHeight > 0 {
-            let hiddenByCards = max(min(attributionAnchorTopY, mapFrame.height) - bottomAreaTopY, 0)
-            center.latitude -= hiddenByCards / 2 * visibleRegion.span.latitudeDelta / mapHeight
+        // 縮尺は今のまま、お店のピンが「上の条件」と「下で隠れるところ」の間の真ん中に来るように地図を動かす。
+        // 隠すのは、ふだんは下のカード、詳細を開いているときは半分の高さのシート（シートは地図の安全な範囲を
+        // 変えないので、ここで高さを見積もる）。
+        let coveredTopY = detailShop == nil ? bottomAreaTopY : mapFrame.height * Self.detailSheetTopRatio
+        let targetY = (topBarBottomY + coveredTopY) / 2
+        // 緯度経度の範囲（region）で渡すと、MapKit がその範囲を画面の安全な範囲に合わせ直して縮尺と真ん中が変わり、
+        // ピンがカードの後ろに隠れることがあった。そこで、今のカメラの高さ・向きのまま、真ん中の座標だけを動かす。
+        // カメラの真ん中が画面に出ている高さと縮尺（`measureMapScale`）から、お店が targetY に来る真ん中を決める。
+        // 地図の点は画面全体の座標（global）で測っているので、ピンを置きたい高さも画面全体の座標に直す。
+        let targetGlobalY = targetY + mapFrameInGlobal.minY
+        guard let camera = currentCamera, let centerY = cameraCenterGlobalY, let scale = pointsPerLatitudeDegree,
+            scale > 0
+        else {
+            // 地図がまだ描かれていないときは、お店を真ん中にするだけにする。
+            withAnimation(motion) {
+                position = .region(MKCoordinateRegion(center: shop.coordinate, span: visibleRegion.span))
+            }
+            return
         }
+        // 画面の下ほど緯度が小さい。お店を真ん中より (targetY - 真ん中) だけ下に出すには、真ん中をその分北にする。
+        var center = shop.coordinate
+        center.latitude += (targetGlobalY - centerY) / scale
         withAnimation(motion) {
-            position = .region(MKCoordinateRegion(center: center, span: visibleRegion.span))
+            position = .camera(
+                MapCamera(centerCoordinate: center, distance: camera.distance, heading: camera.heading, pitch: 0))
         }
     }
 
     // MARK: - 上の条件
 
+    /// 上の部品の高さ。戻るボタンと条件の枠を同じ高さにそろえる（押せる大きさの 44pt 以上は保つ）。
+    private static let topControlHeight: CGFloat = 44
+
     private var topBar: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
                 Button {
                     dismiss()
                 } label: {
                     Image(systemName: "chevron.backward")
-                        .font(.title3.weight(.semibold))
-                        .frame(width: 50, height: 50)
+                        .font(.body.weight(.semibold))
+                        .frame(width: Self.topControlHeight, height: Self.topControlHeight)
                 }
                 .buttonStyle(.glass)
                 .buttonBorderShape(.circle)
@@ -194,22 +259,24 @@ struct ShopMapView: View {
             dismiss()
         } label: {
             HStack {
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 0) {
                     Text("現在地周辺・\(viewModel.query.range.label) 以内")
-                        .font(.headline)
+                        .font(.subheadline.weight(.semibold))
+                        .lineLimit(1)
                     Text(conditionSubtitle)
-                        .font(.caption)
+                        .font(.caption2)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
                 Spacer(minLength: 8)
                 Image(systemName: "pencil")
-                    .font(.body.weight(.semibold))
+                    .font(.subheadline.weight(.semibold))
                     .accessibilityHidden(true)
             }
             .foregroundStyle(Color.primary)
-            .padding(.horizontal, 18)
-            .frame(minHeight: 50)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 4)
+            .frame(minHeight: Self.topControlHeight)
             .frame(maxWidth: .infinity)
             .contentShape(.capsule)
         }
@@ -259,6 +326,10 @@ struct ShopMapView: View {
             .padding(.vertical, 2)
         }
         .scrollIndicators(.hidden)
+        // iOS 26 の横のスクロールは、端にぼかしの帯（スクロールの端の効果）を描く。地図の上では、チップの後ろに四角い
+        // 背景があるように見えたので出さない。チップのガラスの影が切れないよう、はみ出した部分も切り取らない。
+        .scrollEdgeEffectHidden(true, for: .all)
+        .scrollClipDisabled()
     }
 
     @ViewBuilder
@@ -297,11 +368,14 @@ struct ShopMapView: View {
 
     private func chipLabel(_ title: String, systemImage: String) -> some View {
         Label(title, systemImage: systemImage)
-            .font(.subheadline.weight(.semibold))
+            .font(.footnote.weight(.semibold))
             .foregroundStyle(Color.primary)
-            .padding(.horizontal, 14)
-            .frame(minHeight: 44)
+            .padding(.horizontal, 12)
+            // 見た目は地図を隠しすぎないよう低くし、押せる高さは上下の透明な余白で 44pt にする。
+            .frame(minHeight: 34)
             .glassEffect(.regular.interactive(), in: .capsule)
+            .padding(.vertical, 5)
+            .contentShape(.rect)
     }
 
     private var rangeBinding: Binding<SearchRange> {
@@ -324,15 +398,21 @@ struct ShopMapView: View {
     private var bottomArea: some View {
         switch viewModel.list.state {
         case .loading:
-            ShopMapCardPlaceholder()
-                .padding(.horizontal, 36)
-                .padding(.bottom, 8)
-                // クレジットが無い間は、この枠のすぐ上に Apple のロゴを出す。
-                .onGeometryChange(for: Double.self) {
-                    $0.frame(in: .named(Self.screenSpace)).minY
-                } action: {
-                    attributionAnchorTopY = $0
-                }
+            // 読み込んだあとのカードと同じ場所・同じ大きさに出す（形が違うと、読み込み終わったときにカードが跳ねて見えた）。
+            // 「一覧」とクレジットは、お店が出るまで押せないので隠すが、場所は同じだけ取っておく。
+            VStack(alignment: .trailing, spacing: 10) {
+                listButton
+                    .hidden()
+                ShopMapCardPlaceholder()
+                    // 横のスクロールのカードと同じ幅にする（左右に 24pt ずつ空ける）。
+                    .padding(.horizontal, 24)
+                HotPepperCreditView(alignment: .trailing)
+                    .padding(.horizontal, 16)
+                    .hidden()
+            }
+            // Apple のロゴは、お店が出たあとと同じ左下のすみ（クレジットの場所の横）に出す。読み込み中だけロゴの場所を
+            // 変えると、お店が出た瞬間に地図の安全な範囲が変わって地図の真ん中がずれ、合わせたピンが下に落ちたため。
+            .onAppear { attributionAnchorTopY = .infinity }
         case .empty, .failed:
             ShopSearchMessagePanel(viewModel: viewModel) { dismiss() }
                 .padding(.horizontal, 16)
@@ -344,16 +424,7 @@ struct ShopMapView: View {
                 }
         case .loaded:
             VStack(alignment: .trailing, spacing: 10) {
-                Button {
-                    isShowingList = true
-                } label: {
-                    Label("一覧", systemImage: "list.bullet")
-                        .font(.subheadline.weight(.semibold))
-                        .padding(.horizontal, 6)
-                        .frame(minHeight: 36)
-                }
-                .buttonStyle(.glass)
-                .padding(.trailing, 16)
+                listButton
                 cards
                 // 地図の画面にもお店の写真と情報を出すので、クレジットを出す（#7・ご利用案内の表示の義務）。
                 // 2 行目を、地図の Apple のロゴ（左下のすみ）と同じ高さにそろえる。ロゴは端末のホームインジケーターより
@@ -367,13 +438,34 @@ struct ShopMapView: View {
         }
     }
 
+    private var listButton: some View {
+        Button {
+            isShowingList = true
+        } label: {
+            Label("一覧", systemImage: "list.bullet")
+                .font(.subheadline.weight(.semibold))
+                .padding(.horizontal, 6)
+                .frame(minHeight: 36)
+        }
+        .buttonStyle(.glass)
+        .padding(.trailing, 16)
+    }
+
     private var cards: some View {
         ScrollView(.horizontal) {
             LazyHStack(spacing: 12) {
                 ForEach(viewModel.shops) { shop in
-                    ShopMapCard(shop: shop)
-                        .containerRelativeFrame(.horizontal) { width, _ in width - 48 }
-                        .id(shop.id)
+                    ShopMapCard(shop: shop) {
+                        // 端に見えている次のカードを押したときも、地図とカードをそのお店に合わせてから開く。
+                        viewModel.selectedShopID = shop.id
+                        detailShop = shop
+                    }
+                    // 広がる途中もカードの角の形のままにする（指定しないと途中で丸い形になった）。
+                    .matchedTransitionSource(id: shop.id, in: detailTransition) { source in
+                        source.clipShape(.rect(cornerRadius: ShopMapCard.cornerRadius))
+                    }
+                    .containerRelativeFrame(.horizontal) { width, _ in width - 48 }
+                    .id(shop.id)
                 }
             }
             .scrollTargetLayout()
@@ -387,16 +479,36 @@ struct ShopMapView: View {
         // 横のスクロールは、はみ出した部分（カードの影など）を切り取る。その切り口が、カードの下に横線のように
         // 見えていたので、切り取らずに描く。
         .scrollClipDisabled()
-        // カードを上に引くと一覧を出す（下から引き上げるとシートが出る、という iOS でよくある動きに合わせる）。横のスワイプとぶつからないよう、
+        // カードを上に引くと、見ているお店の詳細をシートで出す（カードがそのままシートに広がる形・#46）。一覧は
+        // 「一覧」ボタンからだけ出す（上に引く操作が 2 つの意味を持たないように）。横のスワイプとぶつからないよう、
         // 縦に大きく動かしたときだけにする。
         .simultaneousGesture(
             DragGesture(minimumDistance: 24).onEnded { value in
                 let vertical = value.translation.height
                 if vertical < -60, abs(vertical) > abs(value.translation.width) {
-                    isShowingList = true
+                    detailShop = viewModel.selectedShop
                 }
             }
         )
+    }
+
+    /// 詳細は地図の上の標準のシートで出す。半分の高さなら、お店の場所を地図で見たまま情報が読める。
+    /// 高さを変える・下に引いて閉じる・つまみ（VoiceOver でも高さを変えられる）は OS に任せる（Apple HIG「Sheets」）。
+    @ViewBuilder
+    private func detailSheet(_ shop: Shop) -> some View {
+        let sheet = ShopDetailView(shop: shop)
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+            // 半分の高さのまま中をスクロールすると、狭いところで少しずつしか読めない。上に動かしたらまずシートを上まで
+            // 広げ、上まで広がってから中をスクロールする（半分の高さは、名前と要約だけ見る段階にする）。
+            .presentationContentInteraction(.resizes)
+        if reduceMotion {
+            // 「動きを減らす」がオンのときは、カードから広がる動きを付けず、標準の出し方にする。
+            sheet
+        } else {
+            // 押したカードからシートに広がって見えるようにする（iOS 18 からの zoom の動き。シートにも使える）。
+            sheet.navigationTransition(.zoom(sourceID: shop.id, in: detailTransition))
+        }
     }
 
     private var selectionBinding: Binding<String?> {
@@ -526,11 +638,30 @@ private struct ShopMapPin: View {
 /// 下のカード。すりガラスの枠に、角の丸い写真とお店の情報を入れる。
 private struct ShopMapCard: View {
     let shop: Shop
+    /// 「詳しく」を押したとき。詳細はシートで出すので、開く処理は地図の画面が持つ。
+    let showDetail: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
+            // 写真と文字のところを押しても、「詳しく」と同じく詳細を開く。カードのどこを押せばよいか迷わないようにするため
+            // （ボタンだけだと、目立つ写真を押しても何も起きなかった）。
+            Button(action: showDetail) {
+                info
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            // 読み上げでは、店名などを読んだあとに押すと詳細が開くことを伝える。
+            .accessibilityHint("詳細を開きます")
+            buttons
+        }
+        .padding(10)
+        .glassEffect(.regular, in: .rect(cornerRadius: Self.cornerRadius))
+    }
+
+    private var info: some View {
+        VStack(alignment: .leading, spacing: 10) {
             ShopPhotoImage(url: shop.photo.largeURL, placeholderIconFont: .largeTitle)
-                .frame(height: 130)
+                .frame(height: ShopMapCardMetrics.photoHeight)
                 .frame(maxWidth: .infinity)
                 .clipShape(.rect(cornerRadius: 20))
                 // 店名を読み上げれば十分なので、写真は飾りとして読み上げない。
@@ -566,25 +697,23 @@ private struct ShopMapCard: View {
                 .accessibilityHidden(lunch == nil)
             }
             .padding(.horizontal, 6)
-            buttons
         }
-        .padding(10)
-        .glassEffect(.regular, in: .rect(cornerRadius: 30))
     }
+
+    /// カードの角の丸み。詳細のシートに広がる動きでも同じ形を使う。
+    static let cornerRadius: CGFloat = ShopMapCardMetrics.cornerRadius
 
     /// 課題で一覧に必ず出す項目なので、アクセスが空でも「無い」と分かるようにする（#8）。
     private var access: String {
         ShopText.access(shop.mobileAccess) ?? "アクセス情報なし"
     }
 
-    /// ボタンの文字の部分の高さ。ガラスのボタンは上下に余白を足すので、ボタン全体は 44pt 以上のまま
-    /// 低くできる（押しやすさを保ったまま、お店の情報に場所を回すため）。
-    private static let buttonLabelHeight: CGFloat = 32
+    private static let buttonLabelHeight = ShopMapCardMetrics.buttonLabelHeight
 
     /// 「詳しく」と「ホットペッパーで見る」を 1 対 2 にし、ホットペッパーで見るほうを目立たせる。開く先が分かるよう、記号ではなく文字にする。
     private var buttons: some View {
         HStack(spacing: 8) {
-            NavigationLink(value: shop) {
+            Button(action: showDetail) {
                 Text("詳しく")
                     .padding(.horizontal, 10)
                     .frame(minHeight: Self.buttonLabelHeight)
@@ -608,17 +737,66 @@ private struct ShopMapCard: View {
     }
 }
 
+/// カードと仮の枠で同じにする大きさ。値を 1 か所にまとめ、読み込み終わったときに形が変わらないようにする。
+private enum ShopMapCardMetrics {
+    static let photoHeight: CGFloat = 130
+    static let cornerRadius: CGFloat = 30
+    /// ボタンの文字の部分の高さ。ガラスのボタンは上下に余白を足すので、ボタン全体は 44pt 以上のまま
+    /// 低くできる（押しやすさを保ったまま、お店の情報に場所を回すため）。
+    static let buttonLabelHeight: CGFloat = 32
+}
+
 /// 1 ページ目を読み込んでいる間に出す、カードの形をした仮の枠（#32・Apple HIG「Loading」）。
+///
+/// 読み込み終わったときにカードが跳ねないよう、カードと同じ部品・同じ文字の大きさで組み、文字を灰色の帯
+/// （`redacted`）にする。文字の大きさの設定を変えても、カードと同じだけ高くなる。
 private struct ShopMapCardPlaceholder: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            RoundedRectangle(cornerRadius: 20).fill(.quaternary).frame(height: 130)
-            Capsule().fill(.quaternary).frame(maxWidth: 200).frame(height: 14)
-            Capsule().fill(.quaternary).frame(maxWidth: 140).frame(height: 12)
-            Capsule().fill(.quaternary).frame(height: 44)
+            RoundedRectangle(cornerRadius: 20)
+                .fill(.quaternary)
+                .frame(height: ShopMapCardMetrics.photoHeight)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("お店の名前を読み込み中")
+                    .font(.headline)
+                    .lineLimit(1)
+                Text("ジャンル")
+                    .font(.subheadline)
+                    .lineLimit(1)
+                Label("駅から徒歩数分のところにあるお店", systemImage: "figure.walk")
+                    .font(.subheadline)
+                    .lineLimit(2, reservesSpace: true)
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text("ランチ").font(.caption)
+                    Text("¥0").font(.headline)
+                }
+                .hidden()
+            }
+            .padding(.horizontal, 6)
+            .redacted(reason: .placeholder)
+            // ボタンも同じガラスのボタンにして高さをそろえる（押せないようにし、文字は帯にする）。
+            HStack(spacing: 8) {
+                Button {
+                } label: {
+                    Text("詳しく")
+                        .padding(.horizontal, 10)
+                        .frame(minHeight: ShopMapCardMetrics.buttonLabelHeight)
+                }
+                .buttonStyle(.glass)
+                .fixedSize()
+                Button {
+                } label: {
+                    Text("ホットペッパーで見る")
+                        .frame(maxWidth: .infinity, minHeight: ShopMapCardMetrics.buttonLabelHeight)
+                }
+                .buttonStyle(.glass)
+            }
+            .font(.subheadline.weight(.semibold))
+            .redacted(reason: .placeholder)
+            .disabled(true)
         }
-        .padding(16)
-        .glassEffect(.regular, in: .rect(cornerRadius: 30))
+        .padding(10)
+        .glassEffect(.regular, in: .rect(cornerRadius: ShopMapCardMetrics.cornerRadius))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("お店を探しています")
     }

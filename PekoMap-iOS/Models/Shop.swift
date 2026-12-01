@@ -21,6 +21,34 @@ nonisolated struct Shop: Identifiable, Decodable, Hashable, Sendable {
     let photo: Photo
     let logoImageURL: URL?
     let pageURL: URL?
+    /// 最寄駅名（例：「渋谷」）。「駅」は付いていない。
+    let stationName: String
+    /// 料金備考（例：「お通し代300円」）。お店が書く自由な文。
+    let budgetMemo: String
+    /// 備考。お店から使う人への案内（例：「ランチは 90 分でご案内」）。お店が書く自由な文。
+    let shopDetailMemo: String
+    /// ランチの営業（「あり」「なし」）。
+    let lunch: String
+    /// お店の設備・サービス（詳細の「こだわり」に出すもの）。値は「全面禁煙」「利用可」「あり ：お店のメモ」のように
+    /// お店ごとに書き方が違うので、そのまま持ち、出すかどうかは `ShopDetailContent` で決める。
+    let facilities: Facilities
+
+    nonisolated struct Facilities: Hashable, Sendable {
+        /// 禁煙席（「全面禁煙」「一部禁煙」「禁煙席なし」「未確認」）。
+        let nonSmoking: String
+        /// 個室（「あり」「なし」）。
+        let privateRoom: String
+        /// カード（「利用可」「利用不可」）。
+        let card: String
+        /// お子様連れ（「お子様連れOK」「お子様連れ歓迎」「お子様連れ不可」）。
+        let child: String
+        /// WiFi（「あり」「なし」「未確認」）。
+        let wifi: String
+        /// 飲み放題（「あり」「なし」）。
+        let freeDrink: String
+        /// 英語メニュー（「あり」「なし」）。
+        let english: String
+    }
 
     nonisolated struct Genre: Decodable, Hashable, Sendable {
         let name: String
@@ -71,6 +99,14 @@ nonisolated struct Shop: Identifiable, Decodable, Hashable, Sendable {
         case longitude = "lng"
         case catchCopy = "catch"
         case logoImageURL = "logo_image"
+        case stationName = "station_name"
+        case budgetMemo = "budget_memo"
+        case shopDetailMemo = "shop_detail_memo"
+        case lunch
+        case nonSmoking = "non_smoking"
+        case privateRoom = "private_room"
+        case card, child, wifi, english
+        case freeDrink = "free_drink"
     }
 
     enum URLKeys: String, CodingKey {
@@ -95,5 +131,22 @@ nonisolated struct Shop: Identifiable, Decodable, Hashable, Sendable {
         logoImageURL = try container.decodeLenientURLIfPresent(forKey: .logoImageURL)
         let urls = try container.nestedContainer(keyedBy: URLKeys.self, forKey: .urls)
         pageURL = try urls.decodeLenientURLIfPresent(forKey: .pc)
+        // 詳細にだけ出す項目は、無くても一覧と地図は出せるので、無ければ空文字にしてデコード全体を失敗させない。
+        func optionalText(_ key: CodingKeys) throws -> String {
+            try container.decodeIfPresent(String.self, forKey: key) ?? ""
+        }
+        stationName = try optionalText(.stationName)
+        budgetMemo = try optionalText(.budgetMemo)
+        shopDetailMemo = try optionalText(.shopDetailMemo)
+        lunch = try optionalText(.lunch)
+        facilities = Facilities(
+            nonSmoking: try optionalText(.nonSmoking),
+            privateRoom: try optionalText(.privateRoom),
+            card: try optionalText(.card),
+            child: try optionalText(.child),
+            wifi: try optionalText(.wifi),
+            freeDrink: try optionalText(.freeDrink),
+            english: try optionalText(.english)
+        )
     }
 }
