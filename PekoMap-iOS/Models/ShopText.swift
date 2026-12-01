@@ -10,9 +10,15 @@ nonisolated enum ShopText {
         return trimmed.isEmpty ? nil : trimmed
     }
 
-    /// アクセスの文。半角カナを全角に直し、空なら nil にする。
+    /// アクセスの文。半角カナを全角に直し、空か記号だけなら nil にする。
+    ///
+    /// アクセスは掲載に必須の項目らしく、書くことが無いお店は「-」「_」「＿」のような記号だけを入れている
+    /// （本物の API の 2,101 件で 9 件）。そのまま出すと情報があるように見えて意味が分からないので、空と同じに扱い、
+    /// 画面では「アクセス情報なし」と出す。文字や数字が 1 つでもあれば、短くてもお店が書いた情報として残す。
     static func access(_ text: String) -> String? {
-        nonEmpty(fullWidthKatakana(text))
+        guard let result = nonEmpty(fullWidthKatakana(text)) else { return nil }
+        let hasLetterOrDigit = result.unicodeScalars.contains { CharacterSet.alphanumerics.contains($0) }
+        return hasLetterOrDigit ? result : nil
     }
 
     /// 半角カナ（と半角の「｢｣､｡」）の並びだけを全角に直す。
