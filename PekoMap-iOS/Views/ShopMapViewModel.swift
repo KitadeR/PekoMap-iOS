@@ -55,12 +55,18 @@ final class ShopMapViewModel {
     /// お店ごとのピンの見せ方。地図が動くたびに決め直す。
     private(set) var pinStyles: [String: PinStyle] = [:]
 
-    init(list: ShopListViewModel) {
+    /// 最初に見せたいお店。読み込んだお店の中にあればそれを、なければ 1 件目を選ぶ。
+    @ObservationIgnored private var initialShopID: String?
+
+    init(list: ShopListViewModel, initialShopID: String? = nil) {
         self.list = list
+        self.initialShopID = initialShopID
     }
 
-    convenience init(query: ShopSearchQuery, searcher: any ShopSearching = HotPepperAPIClient()) {
-        self.init(list: ShopListViewModel(query: query, searcher: searcher))
+    convenience init(
+        query: ShopSearchQuery, initialShopID: String? = nil, searcher: any ShopSearching = HotPepperAPIClient()
+    ) {
+        self.init(list: ShopListViewModel(query: query, searcher: searcher), initialShopID: initialShopID)
     }
 
     var query: ShopSearchQuery { list.query }
@@ -195,9 +201,19 @@ final class ShopMapViewModel {
         await research(next)
     }
 
-    func change(genre: ShopGenre?) async {
+    func toggle(genre: ShopGenre) async {
         var next = query
-        next.genre = genre
+        if next.genres.contains(genre) {
+            next.genres.remove(genre)
+        } else {
+            next.genres.insert(genre)
+        }
+        await research(next)
+    }
+
+    func clearGenres() async {
+        var next = query
+        next.genres = []
         await research(next)
     }
 
@@ -226,6 +242,13 @@ final class ShopMapViewModel {
     }
 
     private func selectFirstShopIfNeeded() {
+        if let initialShopID, shops.contains(where: { $0.id == initialShopID }) {
+            selectedShopID = initialShopID
+            // 条件を変えて探し直したときは、1 件目から見せる。
+            self.initialShopID = nil
+            return
+        }
+        initialShopID = nil
         if selectedShop == nil {
             selectedShopID = shops.first?.id
         }

@@ -24,9 +24,12 @@ struct ShopSearchFilterTests {
         #expect(shopType.last?.name == "その他グルメ")
     }
 
-    @Test func featuresAreSplitByWhoAndWhen() {
-        #expect(ShopFeature.features(in: .companion) == [.privateRoom, .nonSmoking, .child])
-        #expect(ShopFeature.features(in: .time) == [.lunch, .midnight])
+    @Test func featuresAreSplitByScene() {
+        #expect(ShopFeature.features(in: .time) == [.lunch, .midnight, .midnightMeal])
+        #expect(ShopFeature.features(in: .seat).first == .privateRoom)
+        #expect(ShopFeature.features(in: .drink).first == .freeDrink)
+        let grouped = ShopFeature.Group.allCases.flatMap { ShopFeature.features(in: $0) }
+        #expect(grouped.count == ShopFeature.allCases.count)
     }
 
     @Test func hasFiltersOnlyWhenSomethingIsSelected() throws {
@@ -37,7 +40,7 @@ struct ShopSearchFilterTests {
         #expect(query.hasFilters)
 
         query.features = []
-        query.genre = try #require(ShopGenre.all.first)
+        query.genres = [try #require(ShopGenre.all.first)]
         #expect(query.hasFilters)
     }
 }

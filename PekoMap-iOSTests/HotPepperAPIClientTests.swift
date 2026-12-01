@@ -86,17 +86,19 @@ struct HotPepperAPIClientTests {
         }
     }
 
-    @Test func sendsSelectedGenreAndFeatures() throws {
+    @Test func sendsSelectedGenresAndFeatures() throws {
         let client = HotPepperAPIClient(apiKey: "dummy-key")
         let ramen = try #require(ShopGenre.all.first { $0.name == "ラーメン" })
+        let japanese = try #require(ShopGenre.all.first { $0.name == "和食" })
         let query = ShopSearchQuery(
-            latitude: 35.0, longitude: 139.5, genre: ramen, features: [.privateRoom, .midnight])
+            latitude: 35.0, longitude: 139.5, genres: [ramen, japanese], features: [.privateRoom, .midnight])
 
         let request = try client.makeRequest(for: query)
         let components = try #require(request.url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false) })
         let items = components.queryItems ?? []
 
-        #expect(items.filter { $0.name == "genre" }.map(\.value) == ["G013"])
+        // 複数のジャンルは 1 つのパラメータにカンマでつなぎ、画面の並び（`ShopGenre.all`）の順で送る。
+        #expect(items.filter { $0.name == "genre" }.map(\.value) == ["G004,G013"])
         #expect(items.first { $0.name == "private_room" }?.value == "1")
         #expect(items.first { $0.name == "midnight" }?.value == "1")
         #expect(!items.contains { $0.name == "non_smoking" })
@@ -111,7 +113,7 @@ struct HotPepperAPIClientTests {
 
         let names = try queryItemNames(client.makeRequest(for: query))
 
-        #expect(names.suffix(5) == ["private_room", "non_smoking", "child", "lunch", "midnight"])
+        #expect(names.suffix(ShopFeature.allCases.count) == ShopFeature.allCases.map(\.parameterName))
     }
 
     private func queryItemNames(_ request: URLRequest) throws -> [String] {

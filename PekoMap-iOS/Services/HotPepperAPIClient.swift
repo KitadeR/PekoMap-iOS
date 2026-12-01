@@ -29,9 +29,9 @@ nonisolated struct ShopSearchQuery: Sendable, Hashable {
     var latitude: Double
     var longitude: Double
     var range: SearchRange = .m1000
-    /// nil なら絞り込まない。API で 2 つ以上渡すと「どれかに当てはまる店」になり、選んだつもりと違う結果に
-    /// なりやすいので、1 つだけ持つ（渋谷 1km でラーメン 16 件＋居酒屋 483 件＝2 つ指定で 499 件だった）。
-    var genre: ShopGenre? = nil
+    /// 空なら絞り込まない。2 つ以上渡すと、API は「どれかに当てはまるお店」を返す（渋谷 1km でラーメン 16 件＋
+    /// 居酒屋 483 件＝2 つ指定で 499 件）。ジャンルはタイルで「和食か洋食」のように選ぶので、この意味で使う。
+    var genres: Set<ShopGenre> = []
     /// 空なら絞り込まない。複数選ぶと、すべてに当てはまるお店に絞られる。
     var features: Set<ShopFeature> = []
     /// 空なら絞り込まない。選んだ区切りのどれかに当てはまるお店になる。コードが 2 つを超えないよう、
@@ -43,7 +43,7 @@ nonisolated struct ShopSearchQuery: Sendable, Hashable {
     var count: Int = 20
 
     /// ジャンルか特徴で絞り込んでいるか。0 件のときの案内を変えるのに使う。
-    var hasFilters: Bool { genre != nil || !features.isEmpty || !budgets.isEmpty }
+    var hasFilters: Bool { !genres.isEmpty || !features.isEmpty || !budgets.isEmpty }
 }
 
 nonisolated enum HotPepperAPIError: Error, Equatable {
@@ -110,8 +110,11 @@ nonisolated struct HotPepperAPIClient: ShopSearching {
             URLQueryItem(name: "count", value: String(query.count)),
             URLQueryItem(name: "format", value: "json"),
         ]
-        if let genre = query.genre {
-            queryItems.append(URLQueryItem(name: "genre", value: genre.code))
+        // 複数のジャンルは 1 つのパラメータにカンマでつないで渡す（公式リファレンス）。`Set` は順番が決まらないので、
+        // `ShopGenre.all` の順に並べ、毎回同じ URL になるようにする。
+        let genreCodes = ShopGenre.all.filter { query.genres.contains($0) }.map(\.code)
+        if !genreCodes.isEmpty {
+            queryItems.append(URLQueryItem(name: "genre", value: genreCodes.joined(separator: ",")))
         }
         // 選んでいない特徴は送らない（公式リファレンスで 0 は「絞り込まない」なので、送らなくても同じ）。
         // `Set` は順番が決まらないので、`allCases` の順に並べ、毎回同じ URL になるようにする。

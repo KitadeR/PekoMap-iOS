@@ -7,7 +7,7 @@ struct PekoMapApp: App {
 
     var body: some Scene {
         WindowGroup {
-            SearchConditionView()
+            HomeView()
                 .environment(imageLoader)
         }
     }
