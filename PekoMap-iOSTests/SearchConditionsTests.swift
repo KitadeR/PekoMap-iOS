@@ -125,6 +125,20 @@ struct SearchConditionsTests {
         #expect(conditions.genreSummary == "なんでも")
     }
 
+    /// 地図の画面の条件から作ると、地図で出している条件がそのまま選ばれる。ジャンルで絞っていなければ「なんでも」。
+    @Test func conditionsFromAMapQueryKeepEveryCondition() throws {
+        var query = ShopSearchQuery(latitude: 35.658, longitude: 139.7016, range: .m2000)
+        query.genres = [try genre("和食")]
+        query.features = [.privateRoom]
+        query.budgets = [.upTo3000]
+
+        let conditions = SearchConditions(query)
+
+        #expect(conditions.query(at: shibuya) == query)
+        #expect(conditions.genreSummary == "和食")
+        #expect(SearchConditions(ShopSearchQuery(latitude: 35.658, longitude: 139.7016)).genreSummary == "なんでも")
+    }
+
     /// 歩いて何分かは 80m を 1 分とし、端数は切り上げる。
     @Test func walkingMinutesRoundUpAt80MetersPerMinute() {
         #expect(SearchRange.allCases.map(\.walkingMinutes) == [4, 7, 13, 25, 38])

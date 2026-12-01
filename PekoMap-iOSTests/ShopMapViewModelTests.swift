@@ -229,6 +229,40 @@ struct ShopMapViewModelTests {
         #expect(searcher.queries.count == 1)
     }
 
+    /// 地図の画面の上で開いた検索の画面で探すと、現在地はそのまま、条件を入れ替えて探し直し、条件をまるごと知らせる。
+    @Test func searchingFromTheMapReplacesTheConditions() async throws {
+        let searcher = FakeShopSearcher([
+            .success(try makePage(start: 1, count: 5, total: 5)),
+            .success(try makePage(start: 1, count: 5, total: 5)),
+        ])
+        var changes: [MapConditionChange] = []
+        let viewModel = ShopMapViewModel(query: query, searcher: searcher) { changes.append($0) }
+        await viewModel.loadIfNeeded()
+        var conditions = SearchConditions(query)
+        conditions.range = .m500
+        conditions.toggle(ShopFeature.privateRoom)
+
+        await viewModel.search(with: conditions)
+
+        #expect(searcher.queries.last?.range == .m500)
+        #expect(searcher.queries.last?.features == [.privateRoom])
+        #expect(searcher.queries.last?.latitude == query.latitude)
+        #expect(changes == [.all(conditions)])
+    }
+
+    /// 検索の画面で何も変えずに探したときは、探し直さず知らせもしない。
+    @Test func searchingWithTheSameConditionsDoesNothing() async throws {
+        let searcher = FakeShopSearcher([.success(try makePage(start: 1, count: 5, total: 5))])
+        var changes: [MapConditionChange] = []
+        let viewModel = ShopMapViewModel(query: query, searcher: searcher) { changes.append($0) }
+        await viewModel.loadIfNeeded()
+
+        await viewModel.search(with: SearchConditions(query))
+
+        #expect(changes.isEmpty)
+        #expect(searcher.queries.count == 1)
+    }
+
     /// 0 件のときの「〇km で探し直す」で広げた範囲も知らせる。
     @Test func tellsHomeTheWiderRange() async throws {
         let searcher = FakeShopSearcher([
