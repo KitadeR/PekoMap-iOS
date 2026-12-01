@@ -40,9 +40,15 @@ struct ShopMapView: View {
     @Environment(ShopImageLoader.self) private var imageLoader
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// - Parameter initialShopID: 最初に下のカードで見せるお店。ホームの「近くの〇〇」で押したお店を出すのに使う。
-    init(query: ShopSearchQuery, initialShopID: String? = nil) {
-        let viewModel = ShopMapViewModel(query: query, initialShopID: initialShopID)
+    /// - Parameters:
+    ///   - initialShopID: 最初に下のカードで見せるお店。ホームの「近くの〇〇」で押したお店を出すのに使う。
+    ///   - onConditionChange: 上のチップや「〇km で探し直す」で条件を変えたときに呼ぶ（ホームの条件に戻すため）。
+    init(
+        query: ShopSearchQuery, initialShopID: String? = nil,
+        onConditionChange: ((MapConditionChange) -> Void)? = nil
+    ) {
+        let viewModel = ShopMapViewModel(
+            query: query, initialShopID: initialShopID, onConditionChange: onConditionChange)
         let region = Self.region(for: query)
         _viewModel = State(initialValue: viewModel)
         _position = State(initialValue: .region(region))

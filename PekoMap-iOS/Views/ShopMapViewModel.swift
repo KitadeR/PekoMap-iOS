@@ -57,16 +57,27 @@ final class ShopMapViewModel {
 
     /// 最初に見せたいお店。読み込んだお店の中にあればそれを、なければ 1 件目を選ぶ。
     @ObservationIgnored private var initialShopID: String?
+    /// 使う人が条件を変えたときに知らせる先（ホーム）。この画面の中だけで条件を変えると、ホームに戻って検索の画面を
+    /// 開いたときに前の条件のままになるため（#54）。画面を開いただけ・読み直しただけのときは知らせない。
+    @ObservationIgnored private let onConditionChange: ((MapConditionChange) -> Void)?
 
-    init(list: ShopListViewModel, initialShopID: String? = nil) {
+    init(
+        list: ShopListViewModel, initialShopID: String? = nil,
+        onConditionChange: ((MapConditionChange) -> Void)? = nil
+    ) {
         self.list = list
         self.initialShopID = initialShopID
+        self.onConditionChange = onConditionChange
     }
 
     convenience init(
-        query: ShopSearchQuery, initialShopID: String? = nil, searcher: any ShopSearching = HotPepperAPIClient()
+        query: ShopSearchQuery, initialShopID: String? = nil, searcher: any ShopSearching = HotPepperAPIClient(),
+        onConditionChange: ((MapConditionChange) -> Void)? = nil
     ) {
-        self.init(list: ShopListViewModel(query: query, searcher: searcher), initialShopID: initialShopID)
+        self.init(
+            list: ShopListViewModel(query: query, searcher: searcher), initialShopID: initialShopID,
+            onConditionChange: onConditionChange
+        )
     }
 
     var query: ShopSearchQuery { list.query }
@@ -95,7 +106,11 @@ final class ShopMapViewModel {
 
     /// 0 件のときの「〇km で探し直す」。
     func searchWider() async {
+        let before = query.range
         await list.searchWider()
+        if query.range != before {
+            onConditionChange?(.range(query.range))
+        }
         selectFirstShopIfNeeded()
     }
 
@@ -198,7 +213,7 @@ final class ShopMapViewModel {
     func change(range: SearchRange) async {
         var next = query
         next.range = range
-        await research(next)
+        await research(next, change: .range(range))
     }
 
     func toggle(genre: ShopGenre) async {
@@ -208,13 +223,13 @@ final class ShopMapViewModel {
         } else {
             next.genres.insert(genre)
         }
-        await research(next)
+        await research(next, change: .genres(next.genres))
     }
 
     func clearGenres() async {
         var next = query
         next.genres = []
-        await research(next)
+        await research(next, change: .genres([]))
     }
 
     /// 予算の区切りを選ぶ・外す。API に渡せるコードの数を超える区切りは選べない（`DinnerBudget` のコメント）。
@@ -226,16 +241,20 @@ final class ShopMapViewModel {
             guard budget.canBeAdded(to: next.budgets) else { return }
             next.budgets.insert(budget)
         }
-        await research(next)
+        await research(next, change: .budgets(next.budgets))
     }
 
     func clearBudgets() async {
         var next = query
         next.budgets = []
-        await research(next)
+        await research(next, change: .budgets([]))
     }
 
-    private func research(_ next: ShopSearchQuery) async {
+    /// 新しい条件で探し直し、変えた条件をホームに知らせる。同じ条件のまま（すでに選んでいるものを選び直した）なら、
+    /// 探し直さず知らせもしない。知らせるのは読み込みの前にする（読み込みに失敗しても、変えた条件は使う人が選んだもの）。
+    private func research(_ next: ShopSearchQuery, change: MapConditionChange) async {
+        guard next != query else { return }
+        onConditionChange?(change)
         selectedShopID = nil
         await list.research(with: next)
         selectFirstShopIfNeeded()
