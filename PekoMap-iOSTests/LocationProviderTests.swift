@@ -6,6 +6,18 @@ import Testing
 struct LocationProviderTests {
     private let shibuya = CLLocation(latitude: 35.658, longitude: 139.7016)
 
+    /// 設定アプリで許可を変えたあと、CoreLocation の通知を待たずに読み直せる。
+    @Test func refreshReadsTheCurrentAuthorizationWithoutWaitingForTheCallback() {
+        let manager = FakeLocationManager(status: .denied)
+        let provider = LocationProvider(manager: manager)
+        #expect(provider.authorization == .denied)
+
+        manager.authorizationStatus = .authorizedWhenInUse
+        provider.refreshAuthorization()
+
+        #expect(provider.authorization == .authorized)
+    }
+
     @Test func returnsCoordinateWhenAlreadyAuthorized() async throws {
         let manager = FakeLocationManager(status: .authorizedWhenInUse)
         let provider = LocationProvider(manager: manager)

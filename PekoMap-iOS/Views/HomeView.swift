@@ -17,6 +17,7 @@ struct HomeView: View {
     /// 案内の「続ける」で OS の位置情報の確認を出しているか。答えるまでは、案内の文を消した白い画面だけにする。
     @State private var isAskingPermission = false
     @Environment(\.openURL) private var openURL
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -67,6 +68,12 @@ struct HomeView: View {
             // 表示時に加えて、許可の状態が変わったとき（ダイアログの回答・設定アプリから戻った）にも呼ばれる。
             .task(id: viewModel.locationAuthorization) {
                 await viewModel.updateLocationIfNeeded()
+            }
+            // 設定アプリから戻ってきたとき、許可が変わった通知を待たずに読み直す（待つと古い案内が少し残るため）。
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active {
+                    viewModel.refreshLocationAuthorization()
+                }
             }
             // 現在地が取れたときと、範囲を変えたときにカードを読み直す。スライダーを続けて動かしたときに
             // 何度も検索しないよう、少し待ってから読む（待つ間に範囲が変わると、SwiftUI が前の読み込みを止める）。

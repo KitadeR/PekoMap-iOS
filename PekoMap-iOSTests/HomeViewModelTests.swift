@@ -160,6 +160,35 @@ struct HomeViewModelTests {
         #expect(viewModel.locationState == .located(shibuyaCoordinate))
     }
 
+    /// 設定アプリで許可して戻ってきたとき、通知が届く前でも、読み直すとすぐ現在地を取りに行く。
+    @Test func refreshOnReturnLeavesDeniedBeforeTheCallbackArrives() async {
+        let (viewModel, provider, manager) = makeViewModel(status: .denied)
+        await viewModel.updateLocationIfNeeded()
+        #expect(viewModel.locationState == .denied)
+
+        manager.authorizationStatus = .authorizedWhenInUse
+        viewModel.refreshLocationAuthorization()
+        #expect(viewModel.locationAuthorization == .authorized)
+        let update = Task { await viewModel.updateLocationIfNeeded() }
+        await settle()
+        #expect(viewModel.locationState == .locating)
+        provider.handleLocations([shibuya])
+        await update.value
+
+        #expect(viewModel.locationState == .located(shibuyaCoordinate))
+    }
+
+    /// 許可せずに戻ってきたときは、設定の案内のまま（説明をもう一度読める）。
+    @Test func refreshOnReturnKeepsDeniedWhenStillDenied() async {
+        let (viewModel, _, _) = makeViewModel(status: .denied)
+        await viewModel.updateLocationIfNeeded()
+
+        viewModel.refreshLocationAuthorization()
+        await viewModel.updateLocationIfNeeded()
+
+        #expect(viewModel.locationState == .denied)
+    }
+
     /// 設定アプリで許可して戻ってきたら、ボタンを押さなくても現在地を取り直す。
     @Test func refetchesWhenPermissionIsGrantedInSettings() async {
         let (viewModel, provider, manager) = makeViewModel(status: .denied)

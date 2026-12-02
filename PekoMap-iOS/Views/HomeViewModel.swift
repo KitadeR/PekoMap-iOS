@@ -118,6 +118,11 @@ final class HomeViewModel {
         }
     }
 
+    /// アプリに戻ってきたときに呼ぶ。許可の状態を読み直し、変わっていれば画面が `updateLocationIfNeeded()` を呼ぶ。
+    func refreshLocationAuthorization() {
+        locationProvider.refreshAuthorization()
+    }
+
     /// 案内の「続ける」。現在地を取りに行くと、まだ答えていないので OS が位置情報の確認を出す。
     /// 答えるまで待ち、許可されたら現在地、許可されなかったら `.denied` になる。
     func requestPermission() async {
