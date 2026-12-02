@@ -13,10 +13,14 @@
 ## ビルドとテスト
 
 - スキームは `PekoMap-iOS`。テストも同じスキームで実行する（Xcode なら ⌘U）
-- コマンドで実行する場合（シミュレータ名は手元にあるものに変える）：
+- コマンドで実行する場合（動作確認に使う 2 台。シミュレータが無ければ手元にあるものに変える）：
 
 ```bash
-xcodebuild test -project PekoMap-iOS.xcodeproj -scheme PekoMap-iOS -destination 'platform=iOS Simulator,name=iPhone 17e'
+xcodebuild test -project PekoMap-iOS.xcodeproj -scheme PekoMap-iOS -destination 'platform=iOS Simulator,name=iPhone 17 Pro,OS=26.0'
+```
+
+```bash
+xcodebuild test -project PekoMap-iOS.xcodeproj -scheme PekoMap-iOS -destination 'platform=iOS Simulator,name=iPhone 17 Pro Max,OS=27.2'
 ```
 
 - 実 API への疎通テスト（`liveSearchAroundShibuyaReturnsShops`）は、`Secrets.xcconfig` にキーがあるときだけ動き、無ければスキップされる
