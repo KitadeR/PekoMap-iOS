@@ -6,6 +6,8 @@ import SwiftUI
 /// 並んだり、同じ検索を 2 回したりするため。お店を押すと、地図の画面でそのお店のカードを出す。
 struct ShopListView: View {
     let viewModel: ShopListViewModel
+    /// 開いたときに見えるところまでスクロールしておくお店（地図の画面で今見ているお店）。
+    let selectedShopID: String?
     /// お店を押したとき。地図の画面で、そのお店を選んでシートを閉じる。
     let onSelect: (Shop) -> Void
 
@@ -22,40 +24,54 @@ struct ShopListView: View {
             // 地図の画面の下に同じ案内が出ているので、一覧では短く出す。
             ContentUnavailableView("お店がありません", systemImage: "fork.knife")
         case .loaded(let shops, _, let more):
-            List {
-                // 地図の画面のチップの下と同じ案内。一覧を開いたときにも、並びが変わらない理由が分かるようにする。
-                if let message = viewModel.lunchNoticeMessage {
-                    Button {
-                        viewModel.dismissLunchNotice()
-                    } label: {
-                        Label(message, systemImage: "info.circle")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                            .contentShape(.rect)
+            ScrollViewReader { proxy in
+                list(shops: shops, more: more)
+                    // お店を押すとシートを閉じるので、一覧は作り直されて毎回一番上から始まってしまう。
+                    // 地図の画面で見ているお店（一覧で押したお店や、カードをスワイプして移ったお店）の行を
+                    // 真ん中に出して開き、見ていたところの続きから選べるようにする。
+                    .onAppear {
+                        if let selectedShopID {
+                            proxy.scrollTo(selectedShopID, anchor: .center)
+                        }
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityHint("案内を閉じます")
-                    .listRowSeparator(.hidden)
-                }
-                ForEach(shops) { shop in
-                    Button {
-                        onSelect(shop)
-                    } label: {
-                        ShopRow(shop: shop)
-                            .contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityHint("地図でこのお店を表示します")
-                }
-                moreFooter(more)
-                // 一覧の一番下に出す（#7。置き場所の決まりは無く、店を探す邪魔にならない場所にした）。
-                // 次のページがあるときも出しておき、読み込みに失敗しても表示の義務を満たせるようにする。
-                HotPepperCreditView()
-                    .listRowSeparator(.hidden)
             }
-            .listStyle(.plain)
         }
+    }
+
+    private func list(shops: [Shop], more: ShopListViewModel.MoreState) -> some View {
+        List {
+            // 地図の画面のチップの下と同じ案内。一覧を開いたときにも、並びが変わらない理由が分かるようにする。
+            if let message = viewModel.lunchNoticeMessage {
+                Button {
+                    viewModel.dismissLunchNotice()
+                } label: {
+                    Label(message, systemImage: "info.circle")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("案内を閉じます")
+                .listRowSeparator(.hidden)
+            }
+            ForEach(shops) { shop in
+                Button {
+                    onSelect(shop)
+                } label: {
+                    ShopRow(shop: shop)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("地図でこのお店を表示します")
+            }
+            moreFooter(more)
+            // 一覧の一番下に出す（#7。置き場所の決まりは無く、店を探す邪魔にならない場所にした）。
+            // 次のページがあるときも出しておき、読み込みに失敗しても表示の義務を満たせるようにする。
+            HotPepperCreditView()
+                .listRowSeparator(.hidden)
+        }
+        .listStyle(.plain)
     }
 
     @ViewBuilder

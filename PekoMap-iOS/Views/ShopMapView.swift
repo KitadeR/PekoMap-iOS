@@ -684,7 +684,7 @@ struct ShopMapView: View {
     }
 
     private var listSheet: some View {
-        ShopListView(viewModel: viewModel.list) { shop in
+        ShopListView(viewModel: viewModel.list, selectedShopID: viewModel.selectedShopID) { shop in
             viewModel.selectedShopID = shop.id
             isShowingList = false
         }
