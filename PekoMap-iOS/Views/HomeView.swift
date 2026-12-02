@@ -45,6 +45,7 @@ struct HomeView: View {
                         closeSearch(animated: false)
                         path.append(MapRoute(query: query))
                     }
+                    .id(search.id)
                     .zIndex(1)
                 }
                 // 位置情報が使えないうちは、ホームの代わりに全画面の案内を出す（ホームは中身が空になるため）。
@@ -436,6 +437,9 @@ struct MapRoute: Hashable {
 
 /// 検索の画面を開くときの指定。
 private struct SearchRequest {
+    /// 開くたびに別の値にし、検索の画面を作り直すために使う（閉じる途中で開き直したとき、消えかけの画面を使い直して
+    /// 中身が隠れたまま止まらないように）。
+    let id = UUID()
     let initialCard: QuickCard
 }
 

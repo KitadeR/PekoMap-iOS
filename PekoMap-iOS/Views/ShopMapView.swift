@@ -41,6 +41,8 @@ struct ShopMapView: View {
     /// 地図の画面の上で開いた検索の画面で選んでいる条件。nil なら閉じている。開くたびに今の地図の条件から作り、
     /// 「この条件で探す」を押すまでは地図の結果もホームの条件も変えない（× で閉じたら、今の結果のまま地図に戻る）。
     @State private var searchDraft: SearchConditions?
+    /// 検索の画面を開いた回数。開くたびに検索の画面を作り直すために使う。
+    @State private var searchSessionID = 0
     /// 上の条件の枠が、検索の画面のカードに広がる動き（と、閉じるときに枠に戻る動き）を結びつける。
     @Namespace private var searchMorph
     @Environment(\.dismiss) private var dismiss
@@ -101,6 +103,9 @@ struct ShopMapView: View {
             .accessibilityHidden(searchDraft != nil)
             if searchDraft != nil {
                 searchOverlay
+                    // 開くたびに別の画面として作る。閉じる動きの途中で開き直すと、SwiftUI は消えかけの画面をそのまま
+                    // 使い直し、中身を隠したまま（`isRevealed` が false）で止まって、白い箱しか出なくなったため。
+                    .id(searchSessionID)
                     .zIndex(1)
             }
         }
@@ -393,6 +398,7 @@ struct ShopMapView: View {
     }
 
     private func openSearch() {
+        searchSessionID += 1
         withAnimation(searchAnimation) {
             searchDraft = SearchConditions(viewModel.query)
         }
