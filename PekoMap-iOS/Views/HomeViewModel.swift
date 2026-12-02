@@ -8,6 +8,9 @@ final class HomeViewModel {
     enum LocationState: Equatable {
         /// まだ取得を始めていない。
         case idle
+        /// 位置情報の確認にまだ答えていない。OS の確認をいきなり出さず、先に使う理由を全画面で伝えて、
+        /// 「続ける」を押してから確認を出す（Apple HIG「Privacy」の、確認の前に出す画面の決まり）。
+        case needsPermission
         case locating
         case located(Coordinate)
         /// 許可が無い、または端末全体の位置情報サービスがオフ。設定アプリでしか直せない。
@@ -101,13 +104,24 @@ final class HomeViewModel {
     /// 画面の表示時と、位置情報の許可が変わったときに呼ぶ。必要なときだけ現在地を取り直す。
     func updateLocationIfNeeded() async {
         switch locationState {
+        case .idle where locationProvider.authorization == .notDetermined:
+            locationState = .needsPermission
         case .idle:
+            await fetchLocation()
+        // 案内を出している間に、設定アプリで許可や拒否をして戻ってきたときは、案内をやめて取りに行く。
+        case .needsPermission where locationProvider.authorization != .notDetermined:
             await fetchLocation()
         case .denied where locationProvider.authorization == .authorized:
             await fetchLocation()
-        case .locating, .located, .denied, .unavailable:
+        case .needsPermission, .locating, .located, .denied, .unavailable:
             break
         }
+    }
+
+    /// 案内の「続ける」。現在地を取りに行くと、まだ答えていないので OS が位置情報の確認を出す。
+    /// 答えるまで待ち、許可されたら現在地、許可されなかったら `.denied` になる。
+    func requestPermission() async {
+        await fetchLocation()
     }
 
     /// 現在地を取得する。「もう一度取得」ボタンからも呼ぶ。カードの読み込みは、現在地と範囲が決まったときに画面から

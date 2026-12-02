@@ -14,6 +14,8 @@ struct HomeView: View {
     /// 検索バーとカードを結びつけるか。検索バーから開いたときと、閉じるときだけ結ぶ（カードから開いたときは、
     /// 写真のカードが白いカードに変わると不自然なので、ふわっと出すだけにする）。
     @State private var isMorphingWithSearchBar = false
+    /// 案内の「続ける」で OS の位置情報の確認を出しているか。答えるまでは、案内の文を消した白い画面だけにする。
+    @State private var isAskingPermission = false
     @Environment(\.openURL) private var openURL
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -30,7 +32,7 @@ struct HomeView: View {
                             .allowsHitTesting(false)
                     }
                     .allowsHitTesting(search == nil)
-                    .accessibilityHidden(search != nil)
+                    .accessibilityHidden(search != nil || permissionKind != nil)
                 if let search, let coordinate = viewModel.coordinate {
                     SearchOverlay(
                         conditions: $viewModel.conditions,
@@ -43,6 +45,16 @@ struct HomeView: View {
                         path.append(MapRoute(query: query))
                     }
                     .zIndex(1)
+                }
+                // 位置情報が使えないうちは、ホームの代わりに全画面の案内を出す（ホームは中身が空になるため）。
+                if let permissionKind {
+                    LocationPermissionView(
+                        kind: permissionKind,
+                        onContinue: askPermission,
+                        onOpenSettings: openSettings
+                    )
+                    .transition(.opacity)
+                    .zIndex(2)
                 }
             }
             .toolbar(.hidden, for: .navigationBar)
@@ -184,6 +196,33 @@ struct HomeView: View {
         .disabled(viewModel.coordinate == nil)
     }
 
+    // MARK: - 位置情報の案内
+
+    /// 全画面の案内のどれを出すか。位置情報が使えるときは nil（ホームを出す）。
+    private var permissionKind: LocationPermissionView.Kind? {
+        if isAskingPermission { return .asking }
+        switch viewModel.locationState {
+        case .needsPermission: return .intro
+        case .denied: return .denied
+        case .idle, .locating, .located, .unavailable: return nil
+        }
+    }
+
+    private func askPermission() {
+        isAskingPermission = true
+        Task {
+            await viewModel.requestPermission()
+            withAnimation { isAskingPermission = false }
+        }
+    }
+
+    private func openSettings() {
+        // Apple が公開している、設定アプリの中のこのアプリの画面を開くための URL。
+        if let url = URL(string: UIApplication.openSettingsURLString) {
+            openURL(url)
+        }
+    }
+
     // MARK: - 現在地の状態ごとの中身
 
     @ViewBuilder
@@ -204,18 +243,9 @@ struct HomeView: View {
             nearby
             HotPepperCreditView()
                 .frame(maxWidth: .infinity)
-        case .denied:
-            guidance(
-                // 端末全体の位置情報サービスがオフの場合も「拒否」になるので、両方の確認先を書く。
-                message:
-                    "位置情報を使えないため、近くのお店を探せません。設定アプリで、位置情報サービスがオンになっているか、PekoMap の位置情報の許可を確認してください。",
-                buttonTitle: "設定を開く"
-            ) {
-                // Apple が公開している、このアプリの設定画面を開くための URL。
-                if let url = URL(string: UIApplication.openSettingsURLString) {
-                    openURL(url)
-                }
-            }
+        case .needsPermission, .denied:
+            // 全画面の案内（`LocationPermissionView`）で覆うので、ホームには何も出さない。
+            EmptyView()
         case .unavailable:
             guidance(
                 message: "現在地を取得できませんでした。屋外や窓の近くなど、電波の届きやすい場所でもう一度お試しください。",
