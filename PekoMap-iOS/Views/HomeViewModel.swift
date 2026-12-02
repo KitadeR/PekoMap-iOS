@@ -30,7 +30,7 @@ final class HomeViewModel {
     private(set) var locationState: LocationState = .idle
     /// 検索のシートで選んでいる条件。ホームが持つので、アプリを開いている間はシートを閉じても残る。
     var conditions = SearchConditions()
-    /// 今の時間に出すカード。読み込んだ時刻で決める。
+    /// 今の時間に出すカード。画面を作った時刻で決め、読み込むたびにその時刻で決め直す。
     private(set) var cards: [HomeCard] = []
     private(set) var cardStates: [HomeCard: CardState] = [:]
     /// おおよその位置の案内を、使う人が ✕ で閉じたか。アプリを閉じるまでは出さない。
@@ -48,6 +48,9 @@ final class HomeViewModel {
         self.locationProvider = locationProvider
         self.searcher = searcher
         self.now = now
+        // どのカードを出すかは時刻だけで決まるので、現在地や検索を待たずに決めておく。読み込み中もカードの形を
+        // 先に出せ、読み終わったときに枠が増えて下の中身が押し下げられることがない。
+        cards = HomeCard.cards(at: now())
     }
 
     /// 位置情報の許可の状態。画面はこれが変わったときに `updateLocationIfNeeded()` を呼び、

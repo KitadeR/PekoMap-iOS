@@ -148,7 +148,7 @@ struct SearchConditionsTests {
         #expect(SearchRange.allCases.map(\.label) == ["300m", "500m", "1km", "2km", "3km"])
     }
 
-    // MARK: - ランチの予算（#48）
+    // MARK: - ランチの予算
 
     /// ランチの予算も細かい条件の 1 つ。まとめに出し、検索の条件に渡し、「細かい条件をクリア」で消える。
     @Test func lunchBudgetIsARefinement() {

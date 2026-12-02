@@ -116,7 +116,7 @@ final class ShopListViewModel {
         query.range.wider
     }
 
-    /// 0 件のときの説明。何が見つからなかったかと、次にできることを書く（#32・Apple HIG「Writing」）。
+    /// 0 件のときの説明。何が見つからなかったかと、次にできることを書く（Apple HIG「Writing」）。
     var emptyMessage: String {
         let range = query.range.label
         switch (widerRange, query.hasFilters) {
@@ -132,7 +132,7 @@ final class ShopListViewModel {
     }
 
     /// 0 件のときの「〇km で探し直す」。絞り込みはそのままで範囲だけ 1 段広げ、この画面のまま読み直す。
-    /// 検索条件画面に戻って選び直す手間を省くため（#32）。
+    /// 検索条件画面に戻って選び直す手間を省くため。
     func searchWider() async {
         guard state == .empty, let wider = widerRange else { return }
         query.range = wider

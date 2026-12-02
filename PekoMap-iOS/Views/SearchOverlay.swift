@@ -104,14 +104,11 @@ struct SearchOverlay: View {
             // 閉じると今の結果の条件のまま地図に戻るだけで、選び直しは次に開いたときにすぐできる。確認を出さないのはそのため。
             Button(action: dismiss) {
                 Image(systemName: "xmark")
-                    .font(.body.weight(.semibold))
-                    .frame(width: 44, height: 44)
             }
+            .buttonStyle(CircleGlassButtonStyle())
             .accessibilityLabel("閉じる")
             Spacer()
         }
-        .buttonStyle(.glass)
-        .buttonBorderShape(.circle)
         .padding(.horizontal, 16)
         .padding(.vertical, 4)
     }

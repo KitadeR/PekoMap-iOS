@@ -127,7 +127,7 @@ struct LocationProviderTests {
         #expect(!provider.isAccuracyReduced)
     }
 
-    // MARK: - 正確な位置を一時的に頼む（#10）
+    // MARK: - 正確な位置を一時的に頼む
 
     /// おおよその位置のときは、Info.plist に書いた理由の名前で OS に頼み、許可されたら正確な位置になる。
     @Test func requestsFullAccuracyWithThePurposeKey() async {

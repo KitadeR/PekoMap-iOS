@@ -2,7 +2,7 @@ import Foundation
 
 /// API が返す文字を、画面に出す形に整える。一覧と詳細で同じ処理を使うため、ここ 1 か所にまとめる。
 ///
-/// どの直し方も、実際の API の値（渋谷・新宿・梅田の 600 件）で確かめた表記ゆれに合わせている（#8 のコメント）。
+/// どの直し方も、実際の API の値（渋谷・新宿・梅田の 600 件）で確かめた表記ゆれに合わせている。
 nonisolated enum ShopText {
     /// 空文字や空白だけの値を nil にそろえる。API は値が無い項目を空文字で返すため。
     static func nonEmpty(_ text: String) -> String? {
@@ -62,5 +62,22 @@ nonisolated enum ShopText {
     /// 読み取れない店は値段を出さない（一覧・カードには分かる情報だけを出す、と決めたため）。読み方は `LunchPrice`。
     static func lunchPrice(_ average: String) -> String? {
         LunchPrice(average: average)?.label
+    }
+
+    /// お店の予算。ランチはランチをしていないお店では nil、ディナーは API の「検索用ディナー予算」。
+    /// 一覧と詳細で同じ値を出すため、ここで決める。
+    static func budget(of shop: Shop) -> (lunch: String?, dinner: String?) {
+        let hasLunch = nonEmpty(shop.lunch) != "なし"
+        // API リファレンスでは budget の name は「検索用ディナー予算」なので、ディナーとして出してよい。
+        // average（平均予算）はお店が書く自由な文で、昼の値段が入っている店もあったので、ディナーとは書かない。
+        return (hasLunch ? lunchPrice(shop.budget.average) : nil, nonEmpty(shop.budget.name))
+    }
+
+    /// 一覧の 1 行に出す予算（「ランチ ¥1,000〜1,500 ・ ディナー 3001～4000円」）。分かる方だけを並べ、
+    /// どちらも分からなければ nil（行ごと出さない。一覧には分かる情報だけを出す）。
+    static func budgetLine(of shop: Shop) -> String? {
+        let (lunch, dinner) = budget(of: shop)
+        let parts = [lunch.map { "ランチ \($0)" }, dinner.map { "ディナー \($0)" }].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " ・ ")
     }
 }

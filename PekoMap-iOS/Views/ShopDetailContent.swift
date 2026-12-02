@@ -10,7 +10,7 @@ nonisolated struct ShopDetailContent: Equatable, Sendable {
     nonisolated struct Item: Equatable, Sendable {
         let label: String
         /// 空のときは nil。必ず出す項目は、行ごと消すと「無いのか、ほかの場所にあるのか」が分からなくなるので、
-        /// 画面では行を残して「情報なし」と出す（#13 で決めた）。
+        /// 画面では行を残して「情報なし」と出す。
         let value: String?
     }
 
@@ -72,7 +72,7 @@ nonisolated struct ShopDetailContent: Equatable, Sendable {
     let pageURL: URL?
 
     /// 必ず出す項目（住所・アクセス・営業時間・定休日・予算）に「情報なし」があるか。あるときだけ、
-    /// お店のページで確かめられることを添える（#32）。
+    /// お店のページで確かめられることを添える。
     var hasMissingValue: Bool {
         address == nil || access == nil || hours.isEmpty || closedDays == nil || budget.contains { $0.value == nil }
     }
@@ -91,10 +91,7 @@ nonisolated struct ShopDetailContent: Equatable, Sendable {
         // ランチの値段は API の決まった項目に無く、平均予算の文から読み取る（読めないお店も多い）。
         // ランチをしていないお店で「ランチ 情報なし」と出すと、ランチがあるように見えるので出さない。
         let hasLunch = ShopText.nonEmpty(shop.lunch) != "なし"
-        let lunchPrice = hasLunch ? ShopText.lunchPrice(shop.budget.average) : nil
-        // API リファレンスでは budget の name は「検索用ディナー予算」なので、ディナーとして出してよい。
-        // average（平均予算）はお店が書く自由な文で、昼の値段が入っている店もあった（#7）ので、ディナーとは書かない。
-        let dinner = ShopText.nonEmpty(shop.budget.name)
+        let (lunchPrice, dinner) = ShopText.budget(of: shop)
         closedDays = ShopText.nonEmpty(shop.close)
 
         summary = [

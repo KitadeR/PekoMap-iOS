@@ -2,7 +2,7 @@ import Testing
 
 @testable import PekoMap_iOS
 
-/// 例の文字は、実際の API が返した値（#8 のコメント）をもとにしている。
+/// 例の文字は、実際の API が返した値をもとにしている。
 struct ShopTextTests {
     @Test func halfWidthKatakanaBecomesFullWidth() {
         #expect(
@@ -95,5 +95,14 @@ struct ShopTextLunchPriceTests {
     @Test(arguments: ["", "約6000円", "ディナー4000円", "3000円～", "ランチ営業 11 時から"])
     func returnsNilWithoutLunchPrice(average: String) {
         #expect(ShopText.lunchPrice(average) == nil)
+    }
+
+    /// 一覧の予算は、分かる方だけを並べる。ランチをしていない店ではランチを出さない。
+    @Test func budgetLineShowsOnlyKnownParts() throws {
+        let both = try makeShop(id: "A", averageBudget: "ランチ 1000円 ディナー 3500円")
+        #expect(ShopText.budgetLine(of: both) == "ランチ ¥1,000 ・ ディナー 3001～4000円")
+
+        let noLunchService = try makeShop(id: "B", averageBudget: "ランチ 1000円", lunch: "なし")
+        #expect(ShopText.budgetLine(of: noLunchService) == "ディナー 3001～4000円")
     }
 }

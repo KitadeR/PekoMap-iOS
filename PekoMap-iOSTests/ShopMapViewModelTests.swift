@@ -198,7 +198,7 @@ struct ShopMapViewModelTests {
         #expect(searcher.queries.count == 3)
     }
 
-    // MARK: - 変えた条件をホームに知らせる（#54）
+    // MARK: - 変えた条件をホームに知らせる
 
     /// チップで範囲・ジャンル・予算を変えると、変えた条件だけをホームに知らせる。
     @Test func tellsHomeWhatTheUserChanged() async throws {
@@ -278,7 +278,7 @@ struct ShopMapViewModelTests {
         #expect(changes == [.range(.m2000)])
     }
 
-    // MARK: - ランチの予算（#48）
+    // MARK: - ランチの予算
 
     /// ランチのチップで選ぶと、探し直さずに並べ直し、いちばん上のお店から見せ、ホームにも知らせる。
     @Test func choosingALunchBudgetReordersAndTellsHome() async throws {

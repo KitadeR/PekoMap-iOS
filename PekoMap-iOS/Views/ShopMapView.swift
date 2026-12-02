@@ -1,7 +1,7 @@
 import MapKit
 import SwiftUI
 
-/// 地図の画面（検索結果）。お店の写真のピンを地図に出し、下のカードで 1 件ずつ見る（#45）。
+/// 地図の画面（検索結果）。お店の写真のピンを地図に出し、下のカードで 1 件ずつ見る。
 ///
 /// 近くのどこにお店があるかを一目で分かるよう、地図を主役にする。店名・アクセス・写真（課題の検索結果画面で
 /// 必ず出す項目）は、下のカードと一覧に出す。
@@ -11,6 +11,8 @@ struct ShopMapView: View {
     /// 今見えている地図の範囲。縮尺からピンの大きさを決めるのに使う。
     @State private var visibleRegion: MKCoordinateRegion
     @State private var isShowingList = false
+    /// 上の条件の枠の高さ。戻るボタンの丸の大きさに使う。
+    @State private var conditionSummaryHeight = CircleGlassButtonStyle.minimumDiameter
     /// 地図の上の点と緯度経度を変換する。ピンを画面のどの高さに置くかから、地図の真ん中を決めるのに使う。
     @State private var mapProxy: MapProxy?
     /// 今のカメラ。地図を動かすときに、高さ（縮尺）と向きを変えないために持つ。
@@ -39,6 +41,8 @@ struct ShopMapView: View {
     /// 地図の画面の上で開いた検索の画面で選んでいる条件。nil なら閉じている。開くたびに今の地図の条件から作り、
     /// 「この条件で探す」を押すまでは地図の結果もホームの条件も変えない（× で閉じたら、今の結果のまま地図に戻る）。
     @State private var searchDraft: SearchConditions?
+    /// 検索の画面を開いた回数。開くたびに検索の画面を作り直すために使う。
+    @State private var searchSessionID = 0
     /// 上の条件の枠が、検索の画面のカードに広がる動き（と、閉じるときに枠に戻る動き）を結びつける。
     @Namespace private var searchMorph
     @Environment(\.dismiss) private var dismiss
@@ -99,6 +103,9 @@ struct ShopMapView: View {
             .accessibilityHidden(searchDraft != nil)
             if searchDraft != nil {
                 searchOverlay
+                    // 開くたびに別の画面として作る。閉じる動きの途中で開き直すと、SwiftUI は消えかけの画面をそのまま
+                    // 使い直し、中身を隠したまま（`isRevealed` が false）で止まって、白い箱しか出なくなったため。
+                    .id(searchSessionID)
                     .zIndex(1)
             }
         }
@@ -267,14 +274,17 @@ struct ShopMapView: View {
                     dismiss()
                 } label: {
                     Image(systemName: "chevron.backward")
-                        .font(.body.weight(.semibold))
-                        .frame(width: Self.topControlHeight, height: Self.topControlHeight)
                 }
-                .buttonStyle(.glass)
-                .buttonBorderShape(.circle)
+                .buttonStyle(CircleGlassButtonStyle(diameter: conditionSummaryHeight))
                 .accessibilityLabel("戻る")
 
                 conditionSummary
+                    // 戻るボタンを、この枠と同じ高さの丸にするために測る。
+                    .onGeometryChange(for: CGFloat.self) {
+                        $0.size.height
+                    } action: {
+                        conditionSummaryHeight = $0
+                    }
             }
             chips
             if let message = viewModel.list.lunchNoticeMessage {
@@ -388,6 +398,7 @@ struct ShopMapView: View {
     }
 
     private func openSearch() {
+        searchSessionID += 1
         withAnimation(searchAnimation) {
             searchDraft = SearchConditions(viewModel.query)
         }
@@ -586,7 +597,7 @@ struct ShopMapView: View {
             VStack(alignment: .trailing, spacing: 10) {
                 listButton
                 cards
-                // 地図の画面にもお店の写真と情報を出すので、クレジットを出す（#7・ご利用案内の表示の義務）。
+                // 地図の画面にもお店の写真と情報を出すので、クレジットを出す（ご利用案内の表示の義務）。
                 // 2 行目を、地図の Apple のロゴ（左下のすみ）と同じ高さにそろえる。ロゴは端末のホームインジケーターより
                 // 下には出せない（MapKit が端末の余白で置く）ので、クレジットもそれより下げない。
                 // 左下は Apple のロゴの場所なので、クレジットは右に寄せる。
@@ -602,12 +613,10 @@ struct ShopMapView: View {
         Button {
             isShowingList = true
         } label: {
-            Label("一覧", systemImage: "list.bullet")
-                .font(.subheadline.weight(.semibold))
-                .padding(.horizontal, 6)
-                .frame(minHeight: 36)
+            // 上のチップと同じ形・同じ高さにそろえる（`.buttonStyle(.glass)` は外に余白を足して一回り大きくなるため）。
+            chipLabel("一覧", systemImage: "list.bullet")
         }
-        .buttonStyle(.glass)
+        .buttonStyle(.plain)
         .padding(.trailing, 16)
     }
 
@@ -639,7 +648,7 @@ struct ShopMapView: View {
         // 横のスクロールは、はみ出した部分（カードの影など）を切り取る。その切り口が、カードの下に横線のように
         // 見えていたので、切り取らずに描く。
         .scrollClipDisabled()
-        // カードを上に引くと、見ているお店の詳細をシートで出す（カードがそのままシートに広がる形・#46）。一覧は
+        // カードを上に引くと、見ているお店の詳細をシートで出す（カードがそのままシートに広がる形）。一覧は
         // 「一覧」ボタンからだけ出す（上に引く操作が 2 つの意味を持たないように）。横のスワイプとぶつからないよう、
         // 縦に大きく動かしたときだけにする。
         .simultaneousGesture(
@@ -681,7 +690,7 @@ struct ShopMapView: View {
     }
 
     private var listSheet: some View {
-        ShopListView(viewModel: viewModel.list) { shop in
+        ShopListView(viewModel: viewModel.list, selectedShopID: viewModel.selectedShopID) { shop in
             viewModel.selectedShopID = shop.id
             isShowingList = false
         }
@@ -708,7 +717,7 @@ struct ShopMapView: View {
 }
 
 extension Shop {
-    /// 地図に置く位置。API の緯度経度は世界測地系で、MapKit と同じ（#19 で確かめた）。
+    /// 地図に置く位置。API の緯度経度は世界測地系で、MapKit と同じ（API は測地系を指定しなければ世界測地系で返す）。
     var coordinate: CLLocationCoordinate2D {
         CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
     }
@@ -869,7 +878,7 @@ private struct ShopMapCard: View {
     /// カードの角の丸み。詳細のシートに広がる動きでも同じ形を使う。
     static let cornerRadius: CGFloat = ShopMapCardMetrics.cornerRadius
 
-    /// 課題で一覧に必ず出す項目なので、アクセスが空でも「無い」と分かるようにする（#8）。
+    /// 課題で一覧に必ず出す項目なので、アクセスが空でも「無い」と分かるようにする。
     private var access: String {
         ShopText.access(shop.mobileAccess) ?? "アクセス情報なし"
     }
@@ -912,7 +921,7 @@ private enum ShopMapCardMetrics {
     static let buttonLabelHeight: CGFloat = 32
 }
 
-/// 1 ページ目を読み込んでいる間に出す、カードの形をした仮の枠（#32・Apple HIG「Loading」）。
+/// 1 ページ目を読み込んでいる間に出す、カードの形をした仮の枠（Apple HIG「Loading」）。
 ///
 /// 読み込み終わったときにカードが跳ねないよう、カードと同じ部品・同じ文字の大きさで組み、文字を灰色の帯
 /// （`redacted`）にする。文字の大きさの設定を変えても、カードと同じだけ高くなる。
@@ -922,6 +931,7 @@ private struct ShopMapCardPlaceholder: View {
             RoundedRectangle(cornerRadius: 20)
                 .fill(.quaternary)
                 .frame(height: ShopMapCardMetrics.photoHeight)
+                .shimmering()
             VStack(alignment: .leading, spacing: 2) {
                 Text("お店の名前を読み込み中")
                     .font(.headline)
@@ -940,6 +950,7 @@ private struct ShopMapCardPlaceholder: View {
             }
             .padding(.horizontal, 6)
             .redacted(reason: .placeholder)
+            .shimmering()
             // ボタンも同じガラスのボタンにして高さをそろえる（押せないようにし、文字は帯にする）。
             HStack(spacing: 8) {
                 Button {
@@ -970,7 +981,7 @@ private struct ShopMapCardPlaceholder: View {
 
 // MARK: - 0 件・エラーの案内
 
-/// 0 件・読み込めなかったときの案内。#32 で決めた中身を、地図の上のすりガラスの枠に出す。
+/// 0 件・読み込めなかったときの案内。何が起きたかと次にできることを、地図の上のすりガラスの枠に出す。
 private struct ShopSearchMessagePanel: View {
     let viewModel: ShopMapViewModel
     let onChangeConditions: () -> Void

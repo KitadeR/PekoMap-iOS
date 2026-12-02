@@ -7,7 +7,7 @@ import Foundation
 /// 変わったりしたら、ここを直す。
 nonisolated struct ShopGenre: Identifiable, Hashable, Sendable {
     /// 選ぶ画面での見出し。API のジャンルは 1 つの軸だが、料理の種類とお店のタイプが混ざっているので、
-    /// 探しやすいように見出しを分ける（#37 で決めた）。
+    /// 探しやすいように見出しを分ける。
     nonisolated enum Category: CaseIterable, Sendable {
         case food
         case shopType
