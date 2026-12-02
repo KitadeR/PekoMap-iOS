@@ -203,7 +203,8 @@ struct ShopDetailContentTests {
         #expect(content.address == "東京都渋谷区道玄坂1-2-3")
     }
 
-    /// 全部選ぶと、店名（ジャンル）・お店のページ・地図の順に 1 行ずつ並ぶ。
+    /// 全部選ぶと、店名（ジャンル）・お店の情報・お店のページ・地図の順に、空行で区切って並ぶ。
+    /// リンクはラベルの次の行に置く（長い URL が折り返しても、何のリンクかが分かるように）。
     @Test func shareTextIncludesAllSelectedItems() throws {
         let content = ShopDetailContent(shop: try makeDetailShop())
         let googleMapsURL = try #require(content.location?.googleMapsURL)
@@ -212,8 +213,16 @@ struct ShopDetailContentTests {
             content.shareText(.init())
                 == """
                 炭火焼鳥 とりまる 渋谷店（焼鳥）
-                お店のページ：https://www.hotpepper.jp/strJ000000001/
-                地図：\(googleMapsURL.absoluteString)
+
+                📍 東京都渋谷区道玄坂1-2-3
+                🚃 渋谷駅ハチ公口より徒歩3分
+                💴 ランチ ¥1,000〜1,500 / ディナー 2001～3000円
+
+                ▼ お店のページ（ホットペッパーグルメ）
+                https://www.hotpepper.jp/strJ000000001/
+
+                ▼ 地図（Google マップ）
+                \(googleMapsURL.absoluteString)
                 """
         )
     }
@@ -222,15 +231,27 @@ struct ShopDetailContentTests {
     @Test func shareTextAlwaysHasShopName() throws {
         let content = ShopDetailContent(shop: try makeDetailShop())
 
-        let options = ShopDetailContent.ShareOptions(includesPage: false, includesMap: false, includesGenre: false)
+        let options = ShopDetailContent.ShareOptions(
+            includesPage: false, includesMap: false, includesGenre: false, includesDetails: false)
         #expect(content.shareText(options) == "炭火焼鳥 とりまる 渋谷店")
     }
 
-    /// 選んでいても、お店に値が無いもの（URL・緯度経度・ジャンル）は入れない。
+    /// 選んでいても、お店に値が無いもの（URL・緯度経度・ジャンル・住所・アクセス・予算）は入れない。
     @Test func shareTextSkipsMissingValues() throws {
-        let shop = try makeDetailShop(["urls": ["pc": ""], "lat": 0.0, "lng": 0.0, "genre": ["name": "", "catch": ""]])
+        let shop = try makeDetailShop([
+            "urls": ["pc": ""], "lat": 0.0, "lng": 0.0, "genre": ["name": "", "catch": ""],
+            "address": "", "access": "", "budget": ["name": "", "average": ""],
+        ])
 
         #expect(ShopDetailContent(shop: shop).shareText(.init()) == "炭火焼鳥 とりまる 渋谷店")
+    }
+
+    /// お店の情報は、値があるものだけを並べる（住所だけのお店なら住所の 1 行だけ）。
+    @Test func shareTextDetailsHaveOnlyKnownValues() throws {
+        let shop = try makeDetailShop(["access": "", "budget": ["name": "", "average": ""]])
+
+        let options = ShopDetailContent.ShareOptions(includesPage: false, includesMap: false, includesGenre: false)
+        #expect(ShopDetailContent(shop: shop).shareText(options) == "炭火焼鳥 とりまる 渋谷店\n\n📍 東京都渋谷区道玄坂1-2-3")
     }
 
     /// 地図だけを選ぶと、店名と地図のリンクだけになる。
@@ -238,8 +259,11 @@ struct ShopDetailContentTests {
         let content = ShopDetailContent(shop: try makeDetailShop())
         let googleMapsURL = try #require(content.location?.googleMapsURL)
 
-        let options = ShopDetailContent.ShareOptions(includesPage: false, includesMap: true, includesGenre: false)
-        #expect(content.shareText(options) == "炭火焼鳥 とりまる 渋谷店\n地図：\(googleMapsURL.absoluteString)")
+        let options = ShopDetailContent.ShareOptions(
+            includesPage: false, includesMap: true, includesGenre: false, includesDetails: false)
+        #expect(
+            content.shareText(options)
+                == "炭火焼鳥 とりまる 渋谷店\n\n▼ 地図（Google マップ）\n\(googleMapsURL.absoluteString)")
     }
 
     /// 詳細では、一覧で使う半角カナの `mobile_access` ではなく `access` を出す。
