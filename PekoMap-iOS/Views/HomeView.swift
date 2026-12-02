@@ -236,12 +236,12 @@ struct HomeView: View {
     private var content: some View {
         switch viewModel.locationState {
         case .idle, .locating:
-            HStack(spacing: 12) {
-                ProgressView()
-                Text("現在地を取得しています…")
-                    .foregroundStyle(.secondary)
-            }
-            .padding(.horizontal, 20)
+            // 現在地を取っている間も、出来上がりと同じ形の仮の枠を出す（Apple HIG「Loading」：くるくるより、
+            // 何が出てくるかが分かる形の方が待ち時間を短く感じる）。取れたらそのまま中身に入れ替わり、形は変わらない。
+            timeCards
+            nearby
+            HotPepperCreditView()
+                .frame(maxWidth: .infinity)
         case .located:
             if viewModel.showsAccuracyNotice {
                 accuracyNotice
@@ -345,6 +345,8 @@ struct HomeView: View {
                                 .frame(width: index == 0 ? 226 : 146, height: 132)
                         }
                         .buttonStyle(.plain)
+                        // 検索の画面は現在地を使うので、現在地が取れるまでは押せない（仮の枠のあいだ）。
+                        .disabled(viewModel.coordinate == nil)
                     }
                 }
                 .padding(.horizontal, 20)
@@ -355,46 +357,73 @@ struct HomeView: View {
 
     // MARK: - 近くの〇〇
 
+    /// 先頭のカードを読み込んでいる間（現在地を取っている間も含む）は、お店のカードの形の仮の枠を出す。
+    /// 読み終わってから見出しごと出すと、その分だけ下のクレジットが急に押し下げられるため。
     @ViewBuilder
     private var nearby: some View {
-        if let lead = viewModel.leadCard, let query = viewModel.nearbyMapQuery, !viewModel.nearbyShops.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Text(lead.nearbyTitle)
-                        .font(.title3.bold())
-                        .accessibilityAddTraits(.isHeader)
-                    Spacer()
-                    Button {
-                        path.append(MapRoute(query: query))
-                    } label: {
-                        // 文字は色を付けず黒なので、押せることを「›」の形でも伝える。
-                        HStack(spacing: 2) {
-                            Text("地図で見る")
-                            Image(systemName: "chevron.right")
-                                .font(.caption.weight(.semibold))
-                                .accessibilityHidden(true)
-                        }
+        if let lead = viewModel.leadCard {
+            let query = viewModel.nearbyMapQuery
+            if viewModel.state(of: lead) == .loading {
+                nearbySection(title: lead.nearbyTitle, mapQuery: nil) {
+                    ForEach(0..<3, id: \.self) { index in
+                        HomeShopCardPlaceholder()
+                            // VoiceOver で同じ「探しています」を 3 回読まないよう、1 枚目だけ読む。
+                            .accessibilityHidden(index > 0)
                     }
-                    .font(.subheadline.weight(.semibold))
-                    .frame(minHeight: 44)
+                }
+            } else if let query, !viewModel.nearbyShops.isEmpty {
+                nearbySection(title: lead.nearbyTitle, mapQuery: query) {
+                    ForEach(viewModel.nearbyShops) { shop in
+                        Button {
+                            // 押したお店のカードを出した地図の画面に進む。
+                            path.append(MapRoute(query: query, initialShopID: shop.id))
+                        } label: {
+                            HomeShopCard(shop: shop)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+    }
+
+    /// 「近くの〇〇」の見出しと、横に並ぶカード。`mapQuery` が nil のあいだ（読み込み中）は「地図で見る」を押せなくする。
+    private func nearbySection(
+        title: String,
+        mapQuery: ShopSearchQuery?,
+        @ViewBuilder cards: () -> some View
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text(title)
+                    .font(.title3.bold())
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button {
+                    if let mapQuery {
+                        path.append(MapRoute(query: mapQuery))
+                    }
+                } label: {
+                    // 文字は色を付けず黒なので、押せることを「›」の形でも伝える。
+                    HStack(spacing: 2) {
+                        Text("地図で見る")
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .accessibilityHidden(true)
+                    }
+                }
+                .font(.subheadline.weight(.semibold))
+                .frame(minHeight: 44)
+                .disabled(mapQuery == nil)
+            }
+            .padding(.horizontal, 20)
+            ScrollView(.horizontal) {
+                LazyHStack(spacing: 12) {
+                    cards()
                 }
                 .padding(.horizontal, 20)
-                ScrollView(.horizontal) {
-                    LazyHStack(spacing: 12) {
-                        ForEach(viewModel.nearbyShops) { shop in
-                            Button {
-                                // 押したお店のカードを出した地図の画面に進む。
-                                path.append(MapRoute(query: query, initialShopID: shop.id))
-                            } label: {
-                                HomeShopCard(shop: shop)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    .padding(.horizontal, 20)
-                }
-                .scrollIndicators(.hidden)
             }
+            .scrollIndicators(.hidden)
         }
     }
 }
@@ -428,9 +457,6 @@ private struct TimeCardView: View {
                     .accessibilityHidden(true)
                 // 写真の上でも文字が読めるよう、下だけ暗くする。
                 LinearGradient(colors: [.clear, .black.opacity(0.55)], startPoint: .center, endPoint: .bottom)
-            case .loading:
-                Color(.secondarySystemFill)
-                    .overlay { ProgressView() }
             default:
                 Color(.secondarySystemFill)
             }
@@ -493,5 +519,37 @@ private struct HomeShopCard: View {
         [ShopText.nonEmpty(shop.genre.name), ShopText.nonEmpty(shop.stationName).map { "\($0)駅" }]
             .compactMap { $0 }
             .joined(separator: " ・ ")
+    }
+}
+
+/// 「近くの〇〇」を読み込んでいる間に出す、お店のカードの形をした仮の枠（Apple HIG「Loading」）。
+///
+/// 読み終わったときに高さが変わらないよう、`HomeShopCard` と同じ大きさ・同じ文字の大きさで組み、文字は灰色の帯
+/// （`redacted`）にする。文字の大きさの設定を変えても、本物のカードと同じだけ高くなる。
+private struct HomeShopCardPlaceholder: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            RoundedRectangle(cornerRadius: 16)
+                .fill(.fill.tertiary)
+                .frame(width: 220, height: 140)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("お店の名前を読み込み中")
+                    .font(.headline)
+                    .lineLimit(1)
+                Text("ジャンル ・ 最寄りの駅")
+                    .font(.footnote)
+                    .lineLimit(1)
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text("ランチ").font(.caption)
+                    Text("¥0").font(.subheadline.weight(.semibold))
+                }
+                .hidden()
+            }
+            .padding(.horizontal, 4)
+            .redacted(reason: .placeholder)
+        }
+        .frame(width: 220, alignment: .leading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("近くのお店を探しています")
     }
 }

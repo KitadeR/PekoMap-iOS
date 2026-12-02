@@ -206,6 +206,15 @@ struct HomeViewModelTests {
         #expect(viewModel.locationState == .located(shibuyaCoordinate))
     }
 
+    /// 現在地を取る前から、今の時間のカードを読み込み中として持つ（画面が先にカードの形を出せるように）。
+    @Test func cardsAreLoadingBeforeTheLocationArrives() {
+        let (viewModel, _, _) = makeViewModel()
+
+        #expect(viewModel.cards == [.lunch, .cafe, .meal, .drink])
+        #expect(viewModel.cards.allSatisfy { viewModel.state(of: $0) == .loading })
+        #expect(viewModel.nearbyShops.isEmpty)
+    }
+
     /// 4 枚のカードを同時に検索し、1 枚が失敗してもほかのカードは出す。
     @Test func loadsEveryCardAndKeepsOthersWhenOneFails() async throws {
         let page = try makePage(start: 1, count: 3, total: 3)
