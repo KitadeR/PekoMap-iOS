@@ -25,8 +25,8 @@ nonisolated struct ShopDetailContent: Equatable, Sendable {
 
     /// 地図アプリで開く、お店の場所。
     ///
-    /// 経路ではなくお店の概要を開く。徒歩と決めて開くと、遠くから見ているときに何時間もの経路になってしまうため。
-    /// 概要からなら経路は 1 回で出せ、歩き・電車・車を使う人が選べる。
+    /// 経路ではなくお店の概要を開く。写真・口コミ・メニュー・営業時間を確かめてから向かえるため（ホットペッパーの
+    /// API に口コミとメニューは無い）。経路は概要の画面から 1 回で出せる。
     nonisolated struct Location: Equatable, Sendable {
         let latitude: Double
         let longitude: Double
