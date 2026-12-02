@@ -91,10 +91,7 @@ nonisolated struct ShopDetailContent: Equatable, Sendable {
         // ランチの値段は API の決まった項目に無く、平均予算の文から読み取る（読めないお店も多い）。
         // ランチをしていないお店で「ランチ 情報なし」と出すと、ランチがあるように見えるので出さない。
         let hasLunch = ShopText.nonEmpty(shop.lunch) != "なし"
-        let lunchPrice = hasLunch ? ShopText.lunchPrice(shop.budget.average) : nil
-        // API リファレンスでは budget の name は「検索用ディナー予算」なので、ディナーとして出してよい。
-        // average（平均予算）はお店が書く自由な文で、昼の値段が入っている店もあった（#7）ので、ディナーとは書かない。
-        let dinner = ShopText.nonEmpty(shop.budget.name)
+        let (lunchPrice, dinner) = ShopText.budget(of: shop)
         closedDays = ShopText.nonEmpty(shop.close)
 
         summary = [

@@ -133,6 +133,14 @@ private struct ShopRow: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
+                // その場で決めるときに一番気になるのが値段なので、分かるときだけ足す（分からない店は行ごと出さない）。
+                // 地図の「予算」で選んだ条件が効いているかも、ここで確かめられる。
+                if let budget = ShopText.budgetLine(of: shop) {
+                    Text(budget)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
             }
         }
         .padding(.vertical, 4)

@@ -63,4 +63,21 @@ nonisolated enum ShopText {
     static func lunchPrice(_ average: String) -> String? {
         LunchPrice(average: average)?.label
     }
+
+    /// お店の予算。ランチはランチをしていないお店では nil、ディナーは API の「検索用ディナー予算」。
+    /// 一覧と詳細で同じ値を出すため、ここで決める。
+    static func budget(of shop: Shop) -> (lunch: String?, dinner: String?) {
+        let hasLunch = nonEmpty(shop.lunch) != "なし"
+        // API リファレンスでは budget の name は「検索用ディナー予算」なので、ディナーとして出してよい。
+        // average（平均予算）はお店が書く自由な文で、昼の値段が入っている店もあった（#7）ので、ディナーとは書かない。
+        return (hasLunch ? lunchPrice(shop.budget.average) : nil, nonEmpty(shop.budget.name))
+    }
+
+    /// 一覧の 1 行に出す予算（「ランチ ¥1,000〜1,500 ・ ディナー 3001～4000円」）。分かる方だけを並べ、
+    /// どちらも分からなければ nil（行ごと出さない。一覧には分かる情報だけを出す）。
+    static func budgetLine(of shop: Shop) -> String? {
+        let (lunch, dinner) = budget(of: shop)
+        let parts = [lunch.map { "ランチ \($0)" }, dinner.map { "ディナー \($0)" }].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " ・ ")
+    }
 }
