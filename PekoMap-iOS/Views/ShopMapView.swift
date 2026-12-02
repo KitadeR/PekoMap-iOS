@@ -789,6 +789,12 @@ private struct ShopMapPin: View {
             .frame(width: size, height: size)
             // 角を大きく丸めた四角にする。丸だと料理の写真の端が切れすぎるため。
             .clipShape(.rect(cornerRadius: size * 0.3))
+            // 見ているお店のピンは、たくさんの写真の中で見つけやすいようにキーカラーの枠を付ける
+            // （大きさと店名でも分かるので、色だけで伝えていない）。
+            .overlay {
+                RoundedRectangle(cornerRadius: size * 0.3)
+                    .strokeBorder(Color.key, lineWidth: isSelected ? 3 : 0)
+            }
             .shadow(color: .black.opacity(0.25), radius: 4, y: 2)
     }
 }
