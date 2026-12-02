@@ -11,6 +11,8 @@ struct ShopMapView: View {
     /// 今見えている地図の範囲。縮尺からピンの大きさを決めるのに使う。
     @State private var visibleRegion: MKCoordinateRegion
     @State private var isShowingList = false
+    /// 上の条件の枠の高さ。戻るボタンの丸の大きさに使う。
+    @State private var conditionSummaryHeight = CircleGlassButtonStyle.minimumDiameter
     /// 地図の上の点と緯度経度を変換する。ピンを画面のどの高さに置くかから、地図の真ん中を決めるのに使う。
     @State private var mapProxy: MapProxy?
     /// 今のカメラ。地図を動かすときに、高さ（縮尺）と向きを変えないために持つ。
@@ -267,14 +269,17 @@ struct ShopMapView: View {
                     dismiss()
                 } label: {
                     Image(systemName: "chevron.backward")
-                        .font(.body.weight(.semibold))
-                        .frame(width: Self.topControlHeight, height: Self.topControlHeight)
                 }
-                .buttonStyle(.glass)
-                .buttonBorderShape(.circle)
+                .buttonStyle(CircleGlassButtonStyle(diameter: conditionSummaryHeight))
                 .accessibilityLabel("戻る")
 
                 conditionSummary
+                    // 戻るボタンを、この枠と同じ高さの丸にするために測る。
+                    .onGeometryChange(for: CGFloat.self) {
+                        $0.size.height
+                    } action: {
+                        conditionSummaryHeight = $0
+                    }
             }
             chips
             if let message = viewModel.list.lunchNoticeMessage {
@@ -602,12 +607,10 @@ struct ShopMapView: View {
         Button {
             isShowingList = true
         } label: {
-            Label("一覧", systemImage: "list.bullet")
-                .font(.subheadline.weight(.semibold))
-                .padding(.horizontal, 6)
-                .frame(minHeight: 36)
+            // 上のチップと同じ形・同じ高さにそろえる（`.buttonStyle(.glass)` は外に余白を足して一回り大きくなるため）。
+            chipLabel("一覧", systemImage: "list.bullet")
         }
-        .buttonStyle(.glass)
+        .buttonStyle(.plain)
         .padding(.trailing, 16)
     }
 

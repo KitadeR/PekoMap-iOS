@@ -201,11 +201,8 @@ struct ShopDetailView: View {
                 dismiss()
             } label: {
                 Image(systemName: "xmark")
-                    .font(.body.weight(.semibold))
-                    .frame(width: 44, height: 44)
             }
-            .buttonStyle(.glass)
-            .buttonBorderShape(.circle)
+            .buttonStyle(CircleGlassButtonStyle())
             .accessibilityLabel("閉じる")
             if isNameHidden {
                 Text(content.name)
