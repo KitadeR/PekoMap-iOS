@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 店舗詳細。選んだお店の情報を出し、経路・共有・店舗ページを開けるようにする（#46）。
+/// 店舗詳細。選んだお店の情報を出し、地図アプリ・共有・店舗ページを開けるようにする（#46・#63）。
 ///
 /// 出し方（地図の上のシート）は地図の画面が決め、この画面は中身だけを持つ。シートの高さに合わせて写真が大きくなり、
 /// スクロールして名前が隠れると、上に名前のバーを出す。
@@ -11,6 +11,8 @@ struct ShopDetailView: View {
     @State private var height: Double = 0
     /// 名前が上に隠れたか。隠れたら、上のバーに名前を出す。
     @State private var isNameHidden = false
+    /// 共有で送るものを選ぶシートを出しているか。
+    @State private var isSharing = false
 
     init(shop: Shop) {
         content = ShopDetailContent(shop: shop)
@@ -72,6 +74,9 @@ struct ShopDetailView: View {
         // シートとの境目が線に見え、何も敷かないとボタンの後ろに文字が透けて読みにくかったため。
         .safeAreaBar(edge: .bottom, spacing: 0) { actionBar }
         .scrollEdgeEffectStyle(.soft, for: .bottom)
+        .sheet(isPresented: $isSharing) {
+            ShopShareSheet(content: content)
+        }
     }
 
     // MARK: - 写真と名前
@@ -225,19 +230,29 @@ struct ShopDetailView: View {
     private var actionBar: some View {
         HStack(spacing: 8) {
             if let location = content.location {
-                // アプリの中に経路は描かず、「マップ」アプリに任せる（#19 で決めた）。
-                Link(destination: location.walkingDirectionsURL) {
-                    ActionLabel(title: "経路", systemImage: "figure.walk")
+                // アプリの中に地図や経路は描かず、地図アプリに任せる（#19 で決めた）。普段使う地図アプリは人によって
+                // 違うので、押したボタンから広がる標準のメニューで選んでもらう。ロゴやアプリのアイコンは、Apple・Google とも
+                // 許可なしには使えないので、文字だけにする。
+                Menu {
+                    Link("Apple マップ", destination: location.appleMapsURL)
+                    Link("Google マップ", destination: location.googleMapsURL)
+                } label: {
+                    ActionLabel(title: "マップ", systemImage: "map")
                 }
+                // 上に開くメニューは、標準では最初の項目をボタンの近く（下）に置き直す。書いた順に上から並べ、
+                // 開くたびに並びが変わらないようにする。
+                .menuOrder(.fixed)
                 .buttonStyle(.glass)
                 .buttonBorderShape(.roundedRectangle(radius: Self.actionCornerRadius))
             }
+            Button {
+                isSharing = true
+            } label: {
+                ActionLabel(title: "共有", systemImage: "square.and.arrow.up")
+            }
+            .buttonStyle(.glass)
+            .buttonBorderShape(.roundedRectangle(radius: Self.actionCornerRadius))
             if let pageURL = content.pageURL {
-                ShareLink(item: pageURL, subject: Text(content.shareMessage), message: Text(content.shareMessage)) {
-                    ActionLabel(title: "共有", systemImage: "square.and.arrow.up")
-                }
-                .buttonStyle(.glass)
-                .buttonBorderShape(.roundedRectangle(radius: Self.actionCornerRadius))
                 // ロゴは使わず、文字で開く先を書く（リクルート WEB サービス利用規約：ロゴはクレジットとしてだけ使える）。
                 // 自前の WebView は作らず、Link で Safari に任せる（AGENTS.md の決まり）。
                 Link(destination: pageURL) {
@@ -321,7 +336,7 @@ private struct HoursRow: View {
     }
 }
 
-/// 「経路」「共有」のボタンの中身。記号だけだと分からない人がいるので、アイコンの下に文字を付ける。
+/// 「マップ」「共有」のボタンの中身。記号だけだと分からない人がいるので、アイコンの下に文字を付ける。
 private struct ActionLabel: View {
     let title: String
     let systemImage: String

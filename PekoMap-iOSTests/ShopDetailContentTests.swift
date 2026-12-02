@@ -136,36 +136,62 @@ struct ShopDetailContentTests {
         #expect(content.pageURL == nil)
     }
 
-    /// 「マップ」アプリの URL は Apple の unified Maps URLs の形で作る。
-    @Test func locationHasMapsURLs() throws {
+    /// Apple の「マップ」は unified Maps URLs の検索の形で、お店の場所を中心に店名で探す。
+    @Test func appleMapsURLSearchesNameAroundShop() throws {
         let content = ShopDetailContent(shop: try makeDetailShop())
 
         let location = try #require(content.location)
         #expect(location.latitude == 35.658)
         #expect(location.longitude == 139.7016)
+        let search = try #require(URLComponents(url: location.appleMapsURL, resolvingAgainstBaseURL: false))
+        #expect(search.host == "maps.apple.com")
+        #expect(search.path == "/search")
         #expect(
-            location.walkingDirectionsURL
-                == URL(string: "https://maps.apple.com/directions?destination=35.658,139.7016&mode=walking")
-        )
-        let place = try #require(URLComponents(url: location.placeURL, resolvingAgainstBaseURL: false))
-        #expect(place.host == "maps.apple.com")
-        #expect(place.path == "/place")
-        #expect(
-            place.queryItems == [
-                URLQueryItem(name: "coordinate", value: "35.658,139.7016"),
-                URLQueryItem(name: "name", value: "炭火焼鳥 とりまる 渋谷店"),
+            search.queryItems == [
+                URLQueryItem(name: "query", value: "炭火焼鳥 とりまる 渋谷店"),
+                URLQueryItem(name: "center", value: "35.658,139.7016"),
             ]
         )
     }
 
+    /// Google マップは Maps URLs の検索の形で、「店名,住所」で探してお店を開く。
+    @Test func googleMapsURLSearchesNameAndAddress() throws {
+        let content = ShopDetailContent(shop: try makeDetailShop())
+
+        let location = try #require(content.location)
+        let search = try #require(URLComponents(url: location.googleMapsURL, resolvingAgainstBaseURL: false))
+        #expect(search.host == "www.google.com")
+        #expect(search.path == "/maps/search/")
+        #expect(
+            search.queryItems == [
+                URLQueryItem(name: "api", value: "1"),
+                URLQueryItem(name: "query", value: "炭火焼鳥 とりまる 渋谷店,東京都渋谷区道玄坂1-2-3"),
+            ]
+        )
+    }
+
+    /// 住所が無いお店は、Google マップでは緯度経度で場所を開く。
+    @Test func googleMapsURLFallsBackToCoordinateWithoutAddress() throws {
+        let content = ShopDetailContent(shop: try makeDetailShop(["address": ""]))
+
+        let location = try #require(content.location)
+        let search = try #require(URLComponents(url: location.googleMapsURL, resolvingAgainstBaseURL: false))
+        #expect(search.queryItems?.last == URLQueryItem(name: "query", value: "35.658,139.7016"))
+    }
+
     /// 店名に日本語・空白・& が入っても、URL の中で区切りとして読まれないようにエンコードされる。
-    @Test func shopNameIsEncodedInPlaceURL() throws {
+    @Test func shopNameIsEncodedInMapsURLs() throws {
         let content = ShopDetailContent(shop: try makeDetailShop(["name": "焼鳥 & 酒 とり"]))
 
         let location = try #require(content.location)
-        #expect(!location.placeURL.absoluteString.contains(" "))
-        let place = try #require(URLComponents(url: location.placeURL, resolvingAgainstBaseURL: false))
-        #expect(place.queryItems?.last == URLQueryItem(name: "name", value: "焼鳥 & 酒 とり"))
+        for url in [location.appleMapsURL, location.googleMapsURL] {
+            #expect(!url.absoluteString.contains(" "))
+            #expect(!url.absoluteString.contains("&酒"))
+        }
+        let place = try #require(URLComponents(url: location.appleMapsURL, resolvingAgainstBaseURL: false))
+        #expect(place.queryItems?.first == URLQueryItem(name: "query", value: "焼鳥 & 酒 とり"))
+        let search = try #require(URLComponents(url: location.googleMapsURL, resolvingAgainstBaseURL: false))
+        #expect(search.queryItems?.last == URLQueryItem(name: "query", value: "焼鳥 & 酒 とり,東京都渋谷区道玄坂1-2-3"))
     }
 
     /// 緯度経度が (0, 0) や範囲外なら、海の上の地図やでたらめな経路を出さないよう nil にする。住所の行は残る。
@@ -177,9 +203,43 @@ struct ShopDetailContentTests {
         #expect(content.address == "東京都渋谷区道玄坂1-2-3")
     }
 
-    /// 共有では、受け取った人が何の店か分かるように店名を添える。
-    @Test func shareMessageIsShopName() throws {
-        #expect(ShopDetailContent(shop: try makeDetailShop()).shareMessage == "炭火焼鳥 とりまる 渋谷店")
+    /// 全部選ぶと、店名（ジャンル）・お店のページ・地図の順に 1 行ずつ並ぶ。
+    @Test func shareTextIncludesAllSelectedItems() throws {
+        let content = ShopDetailContent(shop: try makeDetailShop())
+        let googleMapsURL = try #require(content.location?.googleMapsURL)
+
+        #expect(
+            content.shareText(.init())
+                == """
+                炭火焼鳥 とりまる 渋谷店（焼鳥）
+                お店のページ：https://www.hotpepper.jp/strJ000000001/
+                地図：\(googleMapsURL.absoluteString)
+                """
+        )
+    }
+
+    /// 何も選ばなくても、店名だけは送る（何の店か分からない文にしないため）。
+    @Test func shareTextAlwaysHasShopName() throws {
+        let content = ShopDetailContent(shop: try makeDetailShop())
+
+        let options = ShopDetailContent.ShareOptions(includesPage: false, includesMap: false, includesGenre: false)
+        #expect(content.shareText(options) == "炭火焼鳥 とりまる 渋谷店")
+    }
+
+    /// 選んでいても、お店に値が無いもの（URL・緯度経度・ジャンル）は入れない。
+    @Test func shareTextSkipsMissingValues() throws {
+        let shop = try makeDetailShop(["urls": ["pc": ""], "lat": 0.0, "lng": 0.0, "genre": ["name": "", "catch": ""]])
+
+        #expect(ShopDetailContent(shop: shop).shareText(.init()) == "炭火焼鳥 とりまる 渋谷店")
+    }
+
+    /// 地図だけを選ぶと、店名と地図のリンクだけになる。
+    @Test func shareTextWithOnlyMap() throws {
+        let content = ShopDetailContent(shop: try makeDetailShop())
+        let googleMapsURL = try #require(content.location?.googleMapsURL)
+
+        let options = ShopDetailContent.ShareOptions(includesPage: false, includesMap: true, includesGenre: false)
+        #expect(content.shareText(options) == "炭火焼鳥 とりまる 渋谷店\n地図：\(googleMapsURL.absoluteString)")
     }
 
     /// 詳細では、一覧で使う半角カナの `mobile_access` ではなく `access` を出す。
