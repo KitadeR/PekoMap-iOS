@@ -10,6 +10,8 @@ struct HotPepperCreditView: View {
 
     /// ご利用案内で指定されたリンク先。
     private static let serviceURL = URL(string: "http://webservice.recruit.co.jp/")
+    /// リンクの文字の上下に足す、押せる部分の余白。
+    private static let tapPadding: CGFloat = 13
 
     var body: some View {
         VStack(alignment: alignment, spacing: 2) {
@@ -19,10 +21,6 @@ struct HotPepperCreditView: View {
             Text("【画像提供：ホットペッパー グルメ】")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
-                // 上のリンクは押しやすさのために 44pt の高さを取っていて、文字の下が空く。2 行がひとまとまりに
-                // 見えるよう、その空きに重ねて近づける。押せない文字なので、リンクを押す邪魔をしないようにする。
-                .padding(.top, -12)
-                .allowsHitTesting(false)
         }
         .multilineTextAlignment(alignment == .trailing ? .trailing : .center)
         .frame(maxWidth: .infinity, alignment: Alignment(horizontal: alignment, vertical: .center))
@@ -41,10 +39,13 @@ struct HotPepperCreditView: View {
         if let url = Self.serviceURL {
             Link(destination: url) {
                 label
-                    // 文字が小さいので、押せる部分を 44pt 以上にする。
-                    .frame(minHeight: 44)
+                    // 文字が小さいので、上下に余白を足して押せる部分を 44pt くらいにする。
+                    .padding(.vertical, Self.tapPadding)
                     .contentShape(.rect)
             }
+            // 足した余白の分だけ並びの上では詰め、下の「画像提供」と 2 行がひとまとまりに見えるようにする。押せる部分は
+            // 中の余白のまま残る。下の行を上に重ねて近づける形だと、文字を大きくしてリンクが 2 行になったときに重なったため。
+            .padding(.vertical, -Self.tapPadding)
         } else {
             label
         }
