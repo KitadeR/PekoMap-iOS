@@ -192,8 +192,10 @@ struct HomeView: View {
                 // 白い丸の部分が、検索の画面のジャンルのカードに変わる。どちらか一方だけが画面にあるときに結びつくよう、
                 // 開いている間はここから外す。
                 if search == nil {
+                    // 検索の画面のカード・地図の画面の条件の枠と同じ色にする。ライトでは白、ダークでは背景より一段明るい
+                    // 灰色になり、ダークで背景の黒と同じ色になって見えなくなることがない。変わる先のカードとも色がそろう。
                     RoundedRectangle(cornerRadius: Self.searchBarHeight / 2)
-                        .fill(Color(.systemBackground))
+                        .fill(Color(.secondarySystemGroupedBackground))
                         .shadow(color: .black.opacity(0.08), radius: 12, y: 4)
                         .matchedGeometryEffect(id: SearchOverlay.morphID, in: searchMorph)
                 }
