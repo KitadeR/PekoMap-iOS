@@ -55,6 +55,7 @@
         "ENABLE_USER_SELECTED_FILES": "readonly",
         "GENERATE_INFOPLIST_FILE": "YES",
         "INFOPLIST_FILE": "Config/Info.plist",
+        "INFOPLIST_KEY_CFBundleDisplayName": "PekoMap",
         "INFOPLIST_KEY_NSLocationWhenInUseUsageDescription": "現在地の近くにあるレストランを探すために、位置情報を使います。",
         "INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]": "YES",
         "INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]": "YES",

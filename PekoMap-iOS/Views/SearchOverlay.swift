@@ -492,10 +492,11 @@ private struct GenreTile: View {
                             Circle().strokeBorder(Color.primary, lineWidth: isSelected ? 2.5 : 0)
                         }
                     if isSelected {
+                        // 選んだ印だけキーカラーにする。色だけで伝えないよう、黒い枠とチェックの形でも分かるようにしている。
                         Image(systemName: "checkmark.circle.fill")
                             .font(.title3)
                             .symbolRenderingMode(.palette)
-                            .foregroundStyle(Color(.systemBackground), Color.primary)
+                            .foregroundStyle(Color.white, Color.key)
                             .transition(.scale.combined(with: .opacity))
                     }
                 }
@@ -552,8 +553,8 @@ private struct RangePicker: View {
         VStack(alignment: .leading, spacing: 12) {
             Map(position: $position, interactionModes: []) {
                 MapCircle(center: center, radius: CLLocationDistance(range.meters))
-                    .foregroundStyle(Color.orange.opacity(0.16))
-                    .stroke(Color.orange, lineWidth: 2)
+                    .foregroundStyle(Color.key.opacity(0.16))
+                    .stroke(Color.key, lineWidth: 2)
                 Annotation("現在地", coordinate: center) {
                     Circle()
                         .fill(Color.blue)
@@ -581,7 +582,8 @@ private struct RangePicker: View {
 
             VStack(spacing: 4) {
                 Slider(value: sliderValue, in: 0...Double(SearchRange.allCases.count - 1), step: 1)
-                    .tint(.orange)
+                    // アプリ全体の色は黒なので、範囲は地図の円と同じキーカラーにして、円とつながって見えるようにする。
+                    .tint(Color.key)
                     .accessibilityLabel("範囲")
                     .accessibilityValue("\(range.label) 以内")
                 HStack {

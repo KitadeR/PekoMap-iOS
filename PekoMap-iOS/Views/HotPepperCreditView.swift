@@ -31,7 +31,8 @@ struct HotPepperCreditView: View {
     @ViewBuilder
     private var poweredBy: some View {
         // ご利用案内の HTML と同じく、リンクは「ホットペッパーグルメ Webサービス」の部分。
-        // Link の中では `.secondary` がリンクの色（青）を薄くした色になるので、「Powered by」はシステムの灰色を指定する。
+        // Link の中では `.secondary` がリンクの色（アプリ全体の色）を薄くした色になるので、「Powered by」はシステムの灰色を
+        // 指定する。リンクの部分は下線で押せることを伝える（色はアプリ全体の色の黒）。
         let label = Text("Powered by \(Text("ホットペッパーグルメ Webサービス").foregroundStyle(.tint).underline())")
             .font(.footnote)
             .foregroundStyle(Color(uiColor: .secondaryLabel))

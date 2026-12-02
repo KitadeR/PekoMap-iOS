@@ -9,6 +9,10 @@ struct PekoMapApp: App {
         WindowGroup {
             HomeView()
                 .environment(imageLoader)
+                // ボタンやリンクの文字を、OS の既定の青ではなく黒（ダークモードでは白）にそろえる。
+                // キーカラーのオレンジをここに入れると、ガラスのボタンの文字までオレンジになって薄く読みにくく、
+                // 「ホットペッパーで見る」の赤とも紛らわしくなるため、オレンジは `Color.key` で塗りにだけ使う。
+                .tint(.primary)
         }
     }
 }

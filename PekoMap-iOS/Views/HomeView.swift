@@ -139,11 +139,11 @@ struct HomeView: View {
         .padding(.horizontal, 20)
         .padding(.top, 8)
         .background(alignment: .top) {
-            // 上の部分の色。システムの緑をうすく敷く。下の端を検索バーの高さの半分だけ上げ、検索バーが色の境目に
-            // またがるようにする。
+            // 上の部分の色。キーカラーをうすく敷く（写真が主役なので、濃くしない）。下の端を検索バーの高さの半分だけ
+            // 上げ、検索バーが色の境目にまたがるようにする。
             // スクロールの中身は上の余白（ステータスバーの下）から始まるので、色だけ上に長く伸ばして、ステータスバーの後ろと
             // 下に引っぱったときの上まで同じ色にする。
-            Color.green.opacity(0.18)
+            Color.key.opacity(0.18)
                 .padding(.bottom, Self.searchBarHeight / 2)
                 .padding(.top, -400)
         }
@@ -327,8 +327,16 @@ struct HomeView: View {
                         .font(.title3.bold())
                         .accessibilityAddTraits(.isHeader)
                     Spacer()
-                    Button("地図で見る") {
+                    Button {
                         path.append(MapRoute(query: query))
+                    } label: {
+                        // 文字は色を付けず黒なので、押せることを「›」の形でも伝える。
+                        HStack(spacing: 2) {
+                            Text("地図で見る")
+                            Image(systemName: "chevron.right")
+                                .font(.caption.weight(.semibold))
+                                .accessibilityHidden(true)
+                        }
                     }
                     .font(.subheadline.weight(.semibold))
                     .frame(minHeight: 44)
