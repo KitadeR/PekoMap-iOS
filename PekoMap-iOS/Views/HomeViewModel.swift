@@ -30,6 +30,8 @@ final class HomeViewModel {
     /// 今の時間に出すカード。読み込んだ時刻で決める。
     private(set) var cards: [HomeCard] = []
     private(set) var cardStates: [HomeCard: CardState] = [:]
+    /// おおよその位置の案内を、使う人が ✕ で閉じたか。アプリを閉じるまでは出さない。
+    private(set) var isAccuracyNoticeDismissed = false
 
     @ObservationIgnored private let locationProvider: LocationProvider
     @ObservationIgnored private let searcher: any ShopSearching
@@ -121,6 +123,26 @@ final class HomeViewModel {
         } catch {
             locationState = .unavailable
         }
+    }
+
+    // MARK: - おおよその位置の案内
+
+    /// 「正確な位置」がオフで、現在地が取れていて、まだ閉じていないときに案内を出す。おおよその位置は数 km ずれることが
+    /// あり、半径 300m〜3km で探すと、何の説明もなく別の場所のお店が出てしまうため。
+    var showsAccuracyNotice: Bool {
+        coordinate != nil && locationProvider.isAccuracyReduced && !isAccuracyNoticeDismissed
+    }
+
+    func dismissAccuracyNotice() {
+        isAccuracyNoticeDismissed = true
+    }
+
+    /// 案内の「正確な位置を使う」。今回だけ正確な位置を頼み、許可されたら現在地を取り直す（取り直した現在地で、画面が
+    /// 時間帯のカードを読み直す）。許可されなかったら何もせず、案内は残す。
+    func requestPreciseLocation() async {
+        await locationProvider.requestFullAccuracy()
+        guard !locationProvider.isAccuracyReduced else { return }
+        await fetchLocation()
     }
 
     // MARK: - 時間帯のカード

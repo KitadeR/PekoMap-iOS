@@ -145,4 +145,50 @@ struct HomeViewModelTests {
         #expect(viewModel.nearbyShops.map(\.id) == ["J1", "J2", "J3"])
         #expect(viewModel.nearbyMapQuery?.features == [.lunch])
     }
+
+    // MARK: - おおよその位置の案内（#10）
+
+    /// おおよその位置で現在地が取れたら案内を出し、✕ で閉じたら出さない。正確な位置なら出さない。
+    @Test func showsAccuracyNoticeOnlyForReducedAccuracyUntilDismissed() async {
+        let (viewModel, provider, manager) = makeViewModel()
+        manager.accuracyAuthorization = .reducedAccuracy
+        provider.handleAuthorizationChange(.authorizedWhenInUse)
+        #expect(!viewModel.showsAccuracyNotice)
+
+        await locate(viewModel, provider)
+        #expect(viewModel.showsAccuracyNotice)
+
+        viewModel.dismissAccuracyNotice()
+        #expect(!viewModel.showsAccuracyNotice)
+
+        let (fullViewModel, fullProvider, _) = makeViewModel()
+        await locate(fullViewModel, fullProvider)
+        #expect(!fullViewModel.showsAccuracyNotice)
+    }
+
+    /// 「正確な位置を使う」で許可されたら案内が消え、現在地を取り直す。許可されなかったら案内は残る。
+    @Test func requestingPreciseLocationRefetchesTheLocationWhenGranted() async {
+        let (viewModel, provider, manager) = makeViewModel()
+        manager.accuracyAuthorization = .reducedAccuracy
+        provider.handleAuthorizationChange(.authorizedWhenInUse)
+        await locate(viewModel, provider)
+        let requestsBefore = manager.locationRequestCount
+
+        manager.grantsFullAccuracy = false
+        await viewModel.requestPreciseLocation()
+        #expect(viewModel.showsAccuracyNotice)
+        #expect(manager.locationRequestCount == requestsBefore)
+
+        manager.grantsFullAccuracy = true
+        let request = Task { await viewModel.requestPreciseLocation() }
+        await settle()
+        #expect(viewModel.locationState == .locating)
+        provider.handleLocations([shibuya])
+        await request.value
+
+        #expect(manager.locationRequestCount == requestsBefore + 1)
+        #expect(viewModel.locationState == .located(shibuyaCoordinate))
+        #expect(!viewModel.showsAccuracyNotice)
+    }
+
 }

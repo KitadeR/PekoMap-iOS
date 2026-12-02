@@ -727,7 +727,8 @@ private struct SearchBottomBar: View {
 }
 
 /// メインのボタン。黒（ダークモードでは白）の塗りで、押せないときは灰色にする。色はシステムの色だけを使う。
-private struct PrimaryButtonStyle: ButtonStyle {
+/// 検索の画面とホームの案内で、同じ見た目にするために共有する。
+struct PrimaryButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {

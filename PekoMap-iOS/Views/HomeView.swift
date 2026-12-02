@@ -197,6 +197,9 @@ struct HomeView: View {
             }
             .padding(.horizontal, 20)
         case .located:
+            if viewModel.showsAccuracyNotice {
+                accuracyNotice
+            }
             timeCards
             nearby
             HotPepperCreditView()
@@ -221,6 +224,51 @@ struct HomeView: View {
                 Task { await viewModel.fetchLocation() }
             }
         }
+    }
+
+    /// おおよその位置のときの案内。探すことはできるので画面いっぱいでは止めず、ホームの中に小さく出す。
+    /// 何が困るか（お店がずれる）と、何が良くなるか（今いる場所の近くで探せる）を短く書き、その場で正確な位置を頼める
+    /// ボタンを 1 つ置く。地図を広く見たい人のために ✕ で閉じられる。
+    private var accuracyNotice: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Image(systemName: "location.circle")
+                    .accessibilityHidden(true)
+                Text("おおよその位置で探しています")
+                    .font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Button {
+                    withAnimation(reduceMotion ? nil : .snappy) { viewModel.dismissAccuracyNotice() }
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 44, height: 44)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .padding(.vertical, -14)
+                .padding(.trailing, -12)
+                .accessibilityLabel("案内を閉じる")
+            }
+            Text("近くのお店が数 km ずれて出ることがあります。正確な位置を使うと、今いる場所の近くで探せます。")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            Button {
+                Task { await viewModel.requestPreciseLocation() }
+            } label: {
+                Text("正確な位置を使う")
+                    .font(.subheadline.weight(.semibold))
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: 44)
+            }
+            .buttonStyle(PrimaryButtonStyle())
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: 20))
+        .padding(.horizontal, 20)
+        .transition(.opacity)
     }
 
     private func guidance(message: String, buttonTitle: String, action: @escaping () -> Void) -> some View {

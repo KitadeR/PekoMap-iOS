@@ -30,6 +30,8 @@ protocol LocationManaging: AnyObject {
     var accuracyAuthorization: CLAccuracyAuthorization { get }
     func requestWhenInUseAuthorization()
     func requestLocation()
+    func requestTemporaryFullAccuracyAuthorization(
+        withPurposeKey purposeKey: String, completion: (@Sendable ((any Error)?) -> Void)?)
 }
 
 extension CLLocationManager: LocationManaging {}
@@ -84,6 +86,24 @@ final class LocationProvider: NSObject {
         }
     }
 
+    /// Info.plist の `NSLocationTemporaryUsageDescriptionDictionary` に書いた、正確な位置を頼む理由の名前。
+    static let fullAccuracyPurposeKey = "NearbyShops"
+
+    /// 「正確な位置」がオフのときに、今回だけ正確な位置を使ってよいかを OS に頼む（OS の確認が出る）。
+    /// 設定アプリで「正確な位置」を探してオンにしてもらうより、その場で 1 回押すだけで済む。許可されると、アプリを
+    /// 閉じるまで正確な位置になる。結果は `isAccuracyReduced` に入る。
+    func requestFullAccuracy() async {
+        guard isAccuracyReduced else { return }
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            // 完了はどのスレッドで呼ばれるかが決まっていないので、continuation を戻すことだけをする。
+            manager.requestTemporaryFullAccuracyAuthorization(withPurposeKey: Self.fullAccuracyPurposeKey) { _ in
+                continuation.resume()
+            }
+        }
+        // 許可しなかったときもエラーにはならないので、結果は精度の許可を読み直して決める。
+        isAccuracyReduced = manager.accuracyAuthorization == .reducedAccuracy
+    }
+
     private func startRequest() {
         switch Self.map(manager.authorizationStatus) {
         case .authorized:
@@ -122,6 +142,9 @@ final class LocationProvider: NSObject {
             longitude: location.coordinate.longitude
         )
         lastCoordinate = coordinate
+        // アプリを開いたまま設定で「正確な位置」を変えると、精度の知らせより先に位置が届くことがある。届いた位置が
+        // どちらの精度かを案内と食い違わせないよう、位置を受け取るたびに読み直す。
+        isAccuracyReduced = manager.accuracyAuthorization == .reducedAccuracy
         finish(.success(coordinate))
     }
 

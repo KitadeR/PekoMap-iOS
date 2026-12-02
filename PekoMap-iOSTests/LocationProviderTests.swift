@@ -114,4 +114,46 @@ struct LocationProviderTests {
         provider.handleAuthorizationChange(.authorizedWhenInUse)
         #expect(!provider.isAccuracyReduced)
     }
+
+    // MARK: - 正確な位置を一時的に頼む（#10）
+
+    /// おおよその位置のときは、Info.plist に書いた理由の名前で OS に頼み、許可されたら正確な位置になる。
+    @Test func requestsFullAccuracyWithThePurposeKey() async {
+        let manager = FakeLocationManager(status: .authorizedWhenInUse, accuracy: .reducedAccuracy)
+        let provider = LocationProvider(manager: manager)
+
+        await provider.requestFullAccuracy()
+
+        #expect(manager.fullAccuracyPurposeKeys == [LocationProvider.fullAccuracyPurposeKey])
+        #expect(!provider.isAccuracyReduced)
+    }
+
+    /// 精度の知らせより先に位置が届いても、位置を受け取ったときの精度で案内が決まる。
+    @Test func rereadsAccuracyWhenALocationArrives() async throws {
+        let manager = FakeLocationManager(status: .authorizedWhenInUse)
+        let provider = LocationProvider(manager: manager)
+        let request = Task { try await provider.currentCoordinate() }
+        await settle()
+        manager.accuracyAuthorization = .reducedAccuracy
+
+        provider.handleLocations([CLLocation(latitude: 35.658, longitude: 139.7016)])
+        _ = try await request.value
+
+        #expect(provider.isAccuracyReduced)
+    }
+
+    /// 許可されなかったら、おおよその位置のまま。もともと正確な位置なら頼まない。
+    @Test func staysReducedWhenFullAccuracyIsNotGranted() async {
+        let manager = FakeLocationManager(status: .authorizedWhenInUse, accuracy: .reducedAccuracy)
+        manager.grantsFullAccuracy = false
+        let provider = LocationProvider(manager: manager)
+
+        await provider.requestFullAccuracy()
+        #expect(provider.isAccuracyReduced)
+
+        let fullManager = FakeLocationManager(status: .authorizedWhenInUse)
+        await LocationProvider(manager: fullManager).requestFullAccuracy()
+        #expect(fullManager.fullAccuracyPurposeKeys.isEmpty)
+    }
+
 }

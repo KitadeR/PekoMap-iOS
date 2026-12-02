@@ -4,5 +4,10 @@
 <dict>
 	<key>HotPepperAPIKey</key>
 	<string>$(HOTPEPPER_API_KEY)</string>
+	<key>NSLocationTemporaryUsageDescriptionDictionary</key>
+	<dict>
+		<key>NearbyShops</key>
+		<string>今いる場所の近くのお店を正しく探すために、正確な位置を使います。</string>
+	</dict>
 </dict>
 </plist>
