@@ -729,14 +729,17 @@ private struct SearchBottomBar: View {
 }
 
 /// メインのボタン。黒（ダークモードでは白）の塗りで、押せないときは灰色にする。色はシステムの色だけを使う。
-/// 検索の画面とホームの案内で、同じ見た目にするために共有する。
+/// 検索の画面・ホームの案内・共有のシートで、同じ見た目にするために共有する。
 struct PrimaryButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .foregroundStyle(isEnabled ? Color(.systemBackground) : Color.secondary)
-            .background(isEnabled ? Color.primary : Color(.systemGray5), in: .rect(cornerRadius: 14))
+            // 塗りは `Color.primary` ではなく `.label` にする。全体より低いシートの中では `Color.primary` の塗りが
+            // 止まったあとに灰色に変わり、押せないボタンと見分けがつかなかった。`.label` は明るさに合わせて
+            // 黒と白が切り替わるだけで、置かれた場所では変わらない。
+            .background(isEnabled ? Color(.label) : Color(.systemGray5), in: .rect(cornerRadius: 14))
             .opacity(configuration.isPressed ? 0.8 : 1)
     }
 }
