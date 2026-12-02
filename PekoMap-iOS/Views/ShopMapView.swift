@@ -931,6 +931,7 @@ private struct ShopMapCardPlaceholder: View {
             RoundedRectangle(cornerRadius: 20)
                 .fill(.quaternary)
                 .frame(height: ShopMapCardMetrics.photoHeight)
+                .shimmering()
             VStack(alignment: .leading, spacing: 2) {
                 Text("お店の名前を読み込み中")
                     .font(.headline)
@@ -949,6 +950,7 @@ private struct ShopMapCardPlaceholder: View {
             }
             .padding(.horizontal, 6)
             .redacted(reason: .placeholder)
+            .shimmering()
             // ボタンも同じガラスのボタンにして高さをそろえる（押せないようにし、文字は帯にする）。
             HStack(spacing: 8) {
                 Button {

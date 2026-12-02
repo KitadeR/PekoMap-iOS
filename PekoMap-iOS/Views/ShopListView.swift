@@ -183,6 +183,7 @@ private struct ShopListPlaceholder: View {
             Section {
                 ForEach(0..<Self.rowCount, id: \.self) { _ in
                     row
+                        .shimmering()
                 }
             } header: {
                 Capsule()

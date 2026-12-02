@@ -461,6 +461,9 @@ private struct TimeCardView: View {
                     .accessibilityHidden(true)
                 // 写真の上でも文字が読めるよう、下だけ暗くする。
                 LinearGradient(colors: [.clear, .black.opacity(0.55)], startPoint: .center, endPoint: .bottom)
+            case .loading:
+                Color(.secondarySystemFill)
+                    .shimmering()
             default:
                 Color(.secondarySystemFill)
             }
@@ -533,8 +536,9 @@ private struct HomeShopCard: View {
 private struct HomeShopCardPlaceholder: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
+            // 上の時間帯のカードの仮の枠と同じ灰色にする（薄いと、流れる光も見えないため）。
             RoundedRectangle(cornerRadius: 16)
-                .fill(.fill.tertiary)
+                .fill(Color(.secondarySystemFill))
                 .frame(width: 220, height: 140)
             VStack(alignment: .leading, spacing: 2) {
                 Text("お店の名前を読み込み中")
@@ -552,6 +556,7 @@ private struct HomeShopCardPlaceholder: View {
             .padding(.horizontal, 4)
             .redacted(reason: .placeholder)
         }
+        .shimmering()
         .frame(width: 220, alignment: .leading)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("近くのお店を探しています")
