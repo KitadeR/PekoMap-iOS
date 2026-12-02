@@ -116,6 +116,13 @@ final class LocationProvider: NSObject {
         }
     }
 
+    /// 許可の状態を CoreLocation から読み直す。アプリに戻ってきたときに呼ぶ。
+    /// 設定アプリで許可を変えて戻ると、変わったという通知が届くまでに 1〜2 秒かかることがあり、その間は古い状態の
+    /// 画面（「位置情報がオフ」の案内）が残ってしまう。通知を待たずに自分から読み直して、すぐ画面に反映する。
+    func refreshAuthorization() {
+        handleAuthorizationChange(manager.authorizationStatus)
+    }
+
     // MARK: - CoreLocation からの通知（テストからも直接呼ぶ）
 
     /// 許可の状態が変わったときの処理。精度の許可（正確な位置のオン・オフ）が変わったときも、
