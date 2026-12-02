@@ -32,7 +32,7 @@ nonisolated struct URLSessionImageDataFetcher: ImageDataFetching {
 /// お店の写真を読み込み、デコードした画像を URL ごとに覚えておく。
 ///
 /// `URLSession` の `URLCache` でも通信は省けるが、持っているのはデータなので、使うたびにデコードし直しになる
-/// （`AsyncImage` では、一覧で行が画面に戻るたびに読み直していた。#36 のコメント）。ここではデコード済みの
+/// （`AsyncImage` では、一覧で行が画面に戻るたびに読み直していた）。ここではデコード済みの
 /// `UIImage` を持ち、一度デコードした写真は、行が作り直されても詳細を開き直しても、そのまま使う。
 /// 一覧と詳細で同じキャッシュを使うため、アプリで 1 つだけ作って `@Environment` で渡す。
 @Observable

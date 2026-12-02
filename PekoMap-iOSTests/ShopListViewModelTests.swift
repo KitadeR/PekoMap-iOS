@@ -168,7 +168,7 @@ struct ShopListViewModelTests {
         #expect(expected.isRetryable == (expected == .server))
     }
 
-    // MARK: - 0 件のとき（#32）
+    // MARK: - 0 件のとき
 
     /// 0 件なら、絞り込みはそのままで範囲だけ 1 段広げ、この画面のまま探し直す。
     @Test func searchesWiderRangeWhenEmpty() async throws {
@@ -237,7 +237,7 @@ struct ShopListViewModelTests {
         #expect(SearchRange.allCases.map(\.wider) == [.m500, .m1000, .m2000, .m3000, nil])
     }
 
-    // MARK: - ランチの予算で並べる（#48）
+    // MARK: - ランチの予算で並べる
 
     private func lunchPage(_ shops: [Shop], total: Int) -> ShopSearchResult {
         ShopSearchResult(totalCount: total, start: 1, shops: shops)

@@ -1,7 +1,7 @@
 import MapKit
 import SwiftUI
 
-/// 地図の画面（検索結果）。お店の写真のピンを地図に出し、下のカードで 1 件ずつ見る（#45）。
+/// 地図の画面（検索結果）。お店の写真のピンを地図に出し、下のカードで 1 件ずつ見る。
 ///
 /// 近くのどこにお店があるかを一目で分かるよう、地図を主役にする。店名・アクセス・写真（課題の検索結果画面で
 /// 必ず出す項目）は、下のカードと一覧に出す。
@@ -597,7 +597,7 @@ struct ShopMapView: View {
             VStack(alignment: .trailing, spacing: 10) {
                 listButton
                 cards
-                // 地図の画面にもお店の写真と情報を出すので、クレジットを出す（#7・ご利用案内の表示の義務）。
+                // 地図の画面にもお店の写真と情報を出すので、クレジットを出す（ご利用案内の表示の義務）。
                 // 2 行目を、地図の Apple のロゴ（左下のすみ）と同じ高さにそろえる。ロゴは端末のホームインジケーターより
                 // 下には出せない（MapKit が端末の余白で置く）ので、クレジットもそれより下げない。
                 // 左下は Apple のロゴの場所なので、クレジットは右に寄せる。
@@ -648,7 +648,7 @@ struct ShopMapView: View {
         // 横のスクロールは、はみ出した部分（カードの影など）を切り取る。その切り口が、カードの下に横線のように
         // 見えていたので、切り取らずに描く。
         .scrollClipDisabled()
-        // カードを上に引くと、見ているお店の詳細をシートで出す（カードがそのままシートに広がる形・#46）。一覧は
+        // カードを上に引くと、見ているお店の詳細をシートで出す（カードがそのままシートに広がる形）。一覧は
         // 「一覧」ボタンからだけ出す（上に引く操作が 2 つの意味を持たないように）。横のスワイプとぶつからないよう、
         // 縦に大きく動かしたときだけにする。
         .simultaneousGesture(
@@ -717,7 +717,7 @@ struct ShopMapView: View {
 }
 
 extension Shop {
-    /// 地図に置く位置。API の緯度経度は世界測地系で、MapKit と同じ（#19 で確かめた）。
+    /// 地図に置く位置。API の緯度経度は世界測地系で、MapKit と同じ（API は測地系を指定しなければ世界測地系で返す）。
     var coordinate: CLLocationCoordinate2D {
         CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
     }
@@ -878,7 +878,7 @@ private struct ShopMapCard: View {
     /// カードの角の丸み。詳細のシートに広がる動きでも同じ形を使う。
     static let cornerRadius: CGFloat = ShopMapCardMetrics.cornerRadius
 
-    /// 課題で一覧に必ず出す項目なので、アクセスが空でも「無い」と分かるようにする（#8）。
+    /// 課題で一覧に必ず出す項目なので、アクセスが空でも「無い」と分かるようにする。
     private var access: String {
         ShopText.access(shop.mobileAccess) ?? "アクセス情報なし"
     }
@@ -921,7 +921,7 @@ private enum ShopMapCardMetrics {
     static let buttonLabelHeight: CGFloat = 32
 }
 
-/// 1 ページ目を読み込んでいる間に出す、カードの形をした仮の枠（#32・Apple HIG「Loading」）。
+/// 1 ページ目を読み込んでいる間に出す、カードの形をした仮の枠（Apple HIG「Loading」）。
 ///
 /// 読み込み終わったときにカードが跳ねないよう、カードと同じ部品・同じ文字の大きさで組み、文字を灰色の帯
 /// （`redacted`）にする。文字の大きさの設定を変えても、カードと同じだけ高くなる。
@@ -981,7 +981,7 @@ private struct ShopMapCardPlaceholder: View {
 
 // MARK: - 0 件・エラーの案内
 
-/// 0 件・読み込めなかったときの案内。#32 で決めた中身を、地図の上のすりガラスの枠に出す。
+/// 0 件・読み込めなかったときの案内。何が起きたかと次にできることを、地図の上のすりガラスの枠に出す。
 private struct ShopSearchMessagePanel: View {
     let viewModel: ShopMapViewModel
     let onChangeConditions: () -> Void

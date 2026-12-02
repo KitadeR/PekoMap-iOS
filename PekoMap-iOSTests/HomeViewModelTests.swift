@@ -246,7 +246,7 @@ struct HomeViewModelTests {
         #expect(viewModel.nearbyMapQuery?.features == [.lunch])
     }
 
-    // MARK: - おおよその位置の案内（#10）
+    // MARK: - おおよその位置の案内
 
     /// おおよその位置で現在地が取れたら案内を出し、✕ で閉じたら出さない。正確な位置なら出さない。
     @Test func showsAccuracyNoticeOnlyForReducedAccuracyUntilDismissed() async {

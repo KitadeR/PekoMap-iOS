@@ -2,7 +2,7 @@ import Testing
 
 @testable import PekoMap_iOS
 
-/// 例の文字は、実際の API が返した値（#8 のコメント）をもとにしている。
+/// 例の文字は、実際の API が返した値をもとにしている。
 struct ShopTextTests {
     @Test func halfWidthKatakanaBecomesFullWidth() {
         #expect(

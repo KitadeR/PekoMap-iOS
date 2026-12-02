@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 検索結果の一覧。地図の画面の「一覧」から、下のシートで出す（#45）。
+/// 検索結果の一覧。地図の画面の「一覧」から、下のシートで出す。
 ///
 /// お店の読み込みは地図の画面と同じ `ShopListViewModel` を使う。別に読み込むと、地図と一覧で違うお店が
 /// 並んだり、同じ検索を 2 回したりするため。お店を押すと、地図の画面でそのお店のカードを出す。
@@ -66,7 +66,8 @@ struct ShopListView: View {
                 .accessibilityHint("地図でこのお店を表示します")
             }
             moreFooter(more)
-            // 一覧の一番下に出す（#7。置き場所の決まりは無く、店を探す邪魔にならない場所にした）。
+            // ご利用案内で表示が義務づけられているクレジット。一覧の一番下に出す（置き場所の決まりは無く、
+            // 店を探す邪魔にならない場所にした）。
             // 次のページがあるときも出しておき、読み込みに失敗しても表示の義務を満たせるようにする。
             HotPepperCreditView()
                 .listRowSeparator(.hidden)
@@ -111,7 +112,7 @@ private struct ShopRow: View {
     let shop: Shop
 
     /// 写真の一辺。API の写真は最大でも 238px で、iPhone は 1pt を 3px で描くため、
-    /// これより大きくすると引き伸ばされてぼやける（#12 で画質を優先して決めた）。
+    /// これより大きくすると引き伸ばされてぼやける（写真の大きさより画質を優先した）。
     /// 読み込み中の仮の枠（`ShopListPlaceholder`）も同じ大きさにするので、このファイルの中から使えるようにしている。
     static let thumbnailSize: CGFloat = 80
 
@@ -128,7 +129,7 @@ private struct ShopRow: View {
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
-                // アクセスは課題で一覧に必ず出す項目なので、空でも行を消さず「無い」と分かるようにする（#8）。
+                // アクセスは課題で一覧に必ず出す項目なので、空でも行を消さず「無い」と分かるようにする。
                 Text(ShopText.access(shop.mobileAccess) ?? "アクセス情報なし")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
@@ -163,7 +164,7 @@ extension ShopListViewModel.LoadError {
         }
     }
 
-    /// 「API キー」「IP アドレス」のような作る側の言葉は出さず、使う人ができることだけを書く（#32・Apple HIG「Writing」）。
+    /// 「API キー」「IP アドレス」のような作る側の言葉は出さず、使う人ができることだけを書く（Apple HIG「Writing」）。
     var message: String {
         switch self {
         case .network: "通信状態のよい場所で、もう一度お試しください。"
@@ -181,7 +182,7 @@ extension ShopListViewModel.LoadError {
 }
 
 /// 1 ページ目を読み込んでいる間に出す、一覧の行の形をした仮の枠。真ん中のくるくるだけより、何が出てくるかを
-/// 先に見せられる（#32・Apple HIG「Loading」：できるだけ早く何かを表示する）。
+/// 先に見せられる（Apple HIG「Loading」：できるだけ早く何かを表示する）。
 private struct ShopListPlaceholder: View {
     /// 1 画面に収まるくらいの行数。数に意味は無い。
     private static let rowCount = 6

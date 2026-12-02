@@ -10,7 +10,7 @@ nonisolated struct ShopDetailContent: Equatable, Sendable {
     nonisolated struct Item: Equatable, Sendable {
         let label: String
         /// 空のときは nil。必ず出す項目は、行ごと消すと「無いのか、ほかの場所にあるのか」が分からなくなるので、
-        /// 画面では行を残して「情報なし」と出す（#13 で決めた）。
+        /// 画面では行を残して「情報なし」と出す。
         let value: String?
     }
 
@@ -72,7 +72,7 @@ nonisolated struct ShopDetailContent: Equatable, Sendable {
     let pageURL: URL?
 
     /// 必ず出す項目（住所・アクセス・営業時間・定休日・予算）に「情報なし」があるか。あるときだけ、
-    /// お店のページで確かめられることを添える（#32）。
+    /// お店のページで確かめられることを添える。
     var hasMissingValue: Bool {
         address == nil || access == nil || hours.isEmpty || closedDays == nil || budget.contains { $0.value == nil }
     }

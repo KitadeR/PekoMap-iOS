@@ -58,7 +58,7 @@ final class ShopMapViewModel {
     /// 最初に見せたいお店。読み込んだお店の中にあればそれを、なければ 1 件目を選ぶ。
     @ObservationIgnored private var initialShopID: String?
     /// 使う人が条件を変えたときに知らせる先（ホーム）。この画面の中だけで条件を変えると、ホームに戻って検索の画面を
-    /// 開いたときに前の条件のままになるため（#54）。画面を開いただけ・読み直しただけのときは知らせない。
+    /// 開いたときに前の条件のままになるため。画面を開いただけ・読み直しただけのときは知らせない。
     @ObservationIgnored private let onConditionChange: ((MapConditionChange) -> Void)?
 
     init(

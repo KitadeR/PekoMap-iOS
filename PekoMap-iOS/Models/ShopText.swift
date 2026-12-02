@@ -2,7 +2,7 @@ import Foundation
 
 /// API が返す文字を、画面に出す形に整える。一覧と詳細で同じ処理を使うため、ここ 1 か所にまとめる。
 ///
-/// どの直し方も、実際の API の値（渋谷・新宿・梅田の 600 件）で確かめた表記ゆれに合わせている（#8 のコメント）。
+/// どの直し方も、実際の API の値（渋谷・新宿・梅田の 600 件）で確かめた表記ゆれに合わせている。
 nonisolated enum ShopText {
     /// 空文字や空白だけの値を nil にそろえる。API は値が無い項目を空文字で返すため。
     static func nonEmpty(_ text: String) -> String? {
@@ -69,7 +69,7 @@ nonisolated enum ShopText {
     static func budget(of shop: Shop) -> (lunch: String?, dinner: String?) {
         let hasLunch = nonEmpty(shop.lunch) != "なし"
         // API リファレンスでは budget の name は「検索用ディナー予算」なので、ディナーとして出してよい。
-        // average（平均予算）はお店が書く自由な文で、昼の値段が入っている店もあった（#7）ので、ディナーとは書かない。
+        // average（平均予算）はお店が書く自由な文で、昼の値段が入っている店もあったので、ディナーとは書かない。
         return (hasLunch ? lunchPrice(shop.budget.average) : nil, nonEmpty(shop.budget.name))
     }
 

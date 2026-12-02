@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 店舗詳細。選んだお店の情報を出し、地図アプリ・共有・店舗ページを開けるようにする（#46・#63）。
+/// 店舗詳細。選んだお店の情報を出し、地図アプリ・共有・店舗ページを開けるようにする。
 ///
 /// 出し方（地図の上のシート）は地図の画面が決め、この画面は中身だけを持つ。シートの高さに合わせて写真が大きくなり、
 /// スクロールして名前が隠れると、上に名前のバーを出す。
@@ -43,12 +43,12 @@ struct ShopDetailView: View {
                         }
                     }
                     if content.hasMissingValue, content.pageURL != nil {
-                        // 「情報なし」だけだと、どうすれば分かるかが伝わらないので、確かめられる場所を添える（#32）。
+                        // 「情報なし」だけだと、どうすれば分かるかが伝わらないので、確かめられる場所を添える。
                         Text("「情報なし」の項目は、ホットペッパーのお店のページで確かめられることがあります。")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
-                    // 内容の最後に出す（#7・ご利用案内の表示の義務）。
+                    // 内容の最後に出す（ご利用案内の表示の義務）。
                     HotPepperCreditView()
                 }
                 .padding(.horizontal, 20)
@@ -90,7 +90,7 @@ struct ShopDetailView: View {
 
     private var photo: some View {
         // API の写真は最大 238px なので、幅いっぱいだと引き伸ばして少しぼやける。それでも、どんな料理かが伝わることを
-        // 優先した（#13 で幅いっぱいと見比べて決めた）。
+        // 優先した（幅いっぱいに広げる形と見比べて決めた）。
         ShopPhotoImage(url: content.photoURL, placeholderIconFont: .largeTitle)
             .frame(height: photoHeight)
             .frame(maxWidth: .infinity)
@@ -227,7 +227,7 @@ struct ShopDetailView: View {
     private var actionBar: some View {
         HStack(spacing: 8) {
             if let location = content.location {
-                // アプリの中に地図や経路は描かず、地図アプリに任せる（#19 で決めた）。普段使う地図アプリは人によって
+                // アプリの中に地図や経路は描かず、地図アプリに任せる。普段使う地図アプリは人によって
                 // 違うので、押したボタンから広がる標準のメニューで選んでもらう。ロゴやアプリのアイコンは、Apple・Google とも
                 // 許可なしには使えないので、文字だけにする。
                 Menu {
