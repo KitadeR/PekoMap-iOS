@@ -2,6 +2,8 @@
 
 「今から何か食べたい」の瞬間に、現在地付近から歩いて行けるお店を地図と写真ですぐに探せる iOS アプリです（ホットペッパー グルメサーチ API 利用）。
 
+機能・設計の理由・AI の活用・既知の不具合は **[簡易仕様書（docs/SPEC.md）](docs/SPEC.md)** にまとめています。
+
 <p align="center">
   <img src="docs/images/01-home.png" width="190" alt="ホーム画面">
   <img src="docs/images/02-search.png" width="190" alt="検索条件画面">
@@ -42,14 +44,14 @@ cp Config/Secrets.xcconfig.example Config/Secrets.xcconfig
 - **開発環境：** macOS 27.2.1 ／ Xcode 27.2（Build 27B52、`project.xcproj` 形式）
 - **言語・フレームワーク：** Swift（コンパイラ 6.4.2／プロジェクト言語モード 5.0、`SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`）・SwiftUI 中心
   - 外部ライブラリ（SPM / CocoaPods 等）は使用せず、Apple 標準フレームワーク（SwiftUI・CoreLocation・MapKit・Observation・Foundation・Swift Testing）のみで実装しています。
-  - 事前デコード済み画像のメモリキャッシュ（`UIImage.byPreparingForDisplay()`）と端末の「設定」アプリを開く URL 取得（`UIApplication.openSettingsURLString`）のみ、UIKit を限定的に使用しています。
+  - 事前デコード済み画像のメモリキャッシュ（`UIImage.byPreparingForDisplay()`）、端末の「設定」アプリを開く URL 取得（`UIApplication.openSettingsURLString`）、SwiftUI の `Color` だけでは選べないシステムカラー（`Color(.systemBackground)` など）のみ、UIKit を限定的に使用しています。
 
 ## 主な機能
 
 - **位置情報の案内：** 初回起動時の位置情報利用案内と、「おおよその位置」利用時にその場で正確な位置を許可できる案内
 - **ホームと検索条件入力：** 時間帯に合わせたカード表示と、検索バーから展開する検索条件画面（複数ジャンル・地図円付きの検索範囲・ランチ／ディナー切替予算・こだわり 19 項目）
 - **地図検索と一覧：** 周囲の空き距離に応じてサイズが変わる写真ピン地図、下部スワイプカード、先読みページング対応の一覧シート、0 件時の 1 タップ範囲拡大再検索
-- **店舗詳細と共有：** 地図カードから広がる店舗詳細シート、Apple マップ／Google マップのお店概要を開くメニュー、送る項目（店舗ページ・地図・ジャンル）を選んで保存できる共有シート
+- **店舗詳細と共有：** 地図カードから広がる店舗詳細シート、Apple マップ／Google マップのお店概要を開くメニュー、送る項目（お店の情報〈住所・アクセス・予算〉・店舗ページ・地図・ジャンル）を選んで保存でき、お店の写真をプレビューに出す共有シート
 
 ## テストとコード整形
 
@@ -63,7 +65,7 @@ xcodebuild test -project PekoMap-iOS.xcodeproj -scheme PekoMap-iOS -destination 
 xcodebuild test -project PekoMap-iOS.xcodeproj -scheme PekoMap-iOS -destination 'platform=iOS Simulator,name=iPhone 17 Pro Max,OS=27.2'
 ```
 
-- **単体テスト（Swift Testing）：** 157 テスト関数（パラメータ展開 173 ケース）。API 通信・位置情報・画像取得はプロトコル経由でモック化しているため、オフライン環境でも実行できます。
+- **単体テスト（Swift Testing）：** 158 テスト関数。API 通信・位置情報・画像取得はプロトコル経由でモック化しているため、オフライン環境でも実行できます。
 - **実 API 疎通テスト：** `liveSearchAroundShibuyaReturnsShops` は `Config/Secrets.xcconfig` に API キーがあるときのみ実行され、未設定時は自動でスキップされます。
 
 コード整形には Xcode 同梱の `swift-format`（設定ファイル：`.swift-format`）を使用しています。
@@ -82,6 +84,7 @@ PekoMap-iOS/
   Services/              API 通信・位置情報・画像キャッシュ
   Views/                 SwiftUI の画面・ViewModel・UI 部品
 PekoMap-iOSTests/        単体テスト（Swift Testing）
+docs/SPEC.md             簡易仕様書
 docs/images/             README 掲載用スクリーンショット
 ```
 
