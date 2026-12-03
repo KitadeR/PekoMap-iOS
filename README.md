@@ -25,7 +25,7 @@ cd PekoMap-iOS
 cp Config/Secrets.xcconfig.example Config/Secrets.xcconfig
 ```
 
-`Config/Secrets.xcconfig` を開き、`HOTPEPPER_API_KEY = your_api_key_here` の値を発行した API キーに置き換えてください。
+`Config/Secrets.xcconfig` を開き、`HOTPEPPER_API_KEY =` の右に、発行した API キーを書き足してください。
 
 > `Config/Secrets.xcconfig` は `.gitignore` 済みのため、Git には含まれません。キーを設定しない状態でもビルド自体は通り、Debug ビルドでは画面上に設定手順の案内を表示します。
 
