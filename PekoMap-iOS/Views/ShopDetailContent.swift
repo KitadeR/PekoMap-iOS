@@ -41,6 +41,8 @@ nonisolated struct ShopDetailContent: Equatable, Sendable {
         var includesPage = true
         var includesMap = true
         var includesGenre = true
+        /// 住所・アクセス・予算。リンクを開かなくても、どこにあって・いくらくらいかが分かるようにする。
+        var includesDetails = true
     }
 
     let name: String
@@ -116,18 +118,32 @@ nonisolated struct ShopDetailContent: Equatable, Sendable {
         shopMessage = Self.memo(shop.shopDetailMemo)
     }
 
-    /// 共有で送る文。1 行目に店名（ジャンルを入れるならカッコで添える）、その下に選んだリンクを 1 行ずつ並べる。
-    /// リンクごとに何のリンクかを書き、受け取った人がお店を見たいか場所を見たいかで選べるようにする。
-    /// 選んでいても、お店に値が無いもの（URL が無い・緯度経度が正しくない）は入れない。
+    /// 共有で送る文。店名の下に、読めば分かる情報（住所・アクセス・予算）を置き、リンクはそのあとにまとめる。
+    ///
+    /// URL は長く、折り返すと前後の文が読みにくくなるので、読む情報を先に、リンクを後にする。リンクはラベルの次の行に
+    /// 置き、まとまりの間を空行で区切って、URL が何行に折り返しても何のリンクかが分かるようにする。
+    /// 地図のリンクは店名と住所で探す形でいちばん長いので、ほかを邪魔しないよう最後に置く。
+    /// 選んでいても、お店に値が無いもの（URL が無い・緯度経度が正しくない・住所が空）は入れない。
     func shareText(_ options: ShareOptions) -> String {
-        var lines = [options.includesGenre ? genre.map { "\(name)（\($0)）" } ?? name : name]
+        var blocks = [options.includesGenre ? genre.map { "\(name)（\($0)）" } ?? name : name]
+        if options.includesDetails {
+            let prices = budget.compactMap { item in item.value.map { "\(item.label) \($0)" } }
+            let details = [
+                address.map { "📍 \($0)" },
+                access.map { "🚃 \($0)" },
+                prices.isEmpty ? nil : "💴 " + prices.joined(separator: " / "),
+            ].compactMap { $0 }
+            if !details.isEmpty {
+                blocks.append(details.joined(separator: "\n"))
+            }
+        }
         if options.includesPage, let pageURL {
-            lines.append("お店のページ：\(pageURL.absoluteString)")
+            blocks.append("▼ お店のページ（ホットペッパーグルメ）\n\(pageURL.absoluteString)")
         }
         if options.includesMap, let location {
-            lines.append("地図：\(location.googleMapsURL.absoluteString)")
+            blocks.append("▼ 地図（Google マップ）\n\(location.googleMapsURL.absoluteString)")
         }
-        return lines.joined(separator: "\n")
+        return blocks.joined(separator: "\n\n")
     }
 
     /// 営業時間の文を行に分ける。改行の位置は一覧と同じ `ShopText.openingHours` で決める。
