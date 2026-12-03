@@ -44,7 +44,7 @@ cp Config/Secrets.xcconfig.example Config/Secrets.xcconfig
 - **開発環境：** macOS 27.2.1 ／ Xcode 27.2（Build 27B52、`project.xcproj` 形式）
 - **言語・フレームワーク：** Swift（コンパイラ 6.4.2／プロジェクト言語モード 5.0、`SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`）・SwiftUI 中心
   - 外部ライブラリ（SPM / CocoaPods 等）は使用せず、Apple 標準フレームワーク（SwiftUI・CoreLocation・MapKit・Observation・Foundation・Swift Testing）のみで実装しています。
-  - 事前デコード済み画像のメモリキャッシュ（`UIImage.byPreparingForDisplay()`）と端末の「設定」アプリを開く URL 取得（`UIApplication.openSettingsURLString`）のみ、UIKit を限定的に使用しています。
+  - 事前デコード済み画像のメモリキャッシュ（`UIImage.byPreparingForDisplay()`）、端末の「設定」アプリを開く URL 取得（`UIApplication.openSettingsURLString`）、SwiftUI の `Color` だけでは選べないシステムカラー（`Color(.systemBackground)` など）のみ、UIKit を限定的に使用しています。
 
 ## 主な機能
 
